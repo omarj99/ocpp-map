@@ -5,7 +5,7 @@ import L from "leaflet";
 
 // Custom marker icon
 const chargerIcon = new L.Icon({
-  iconUrl: "https://cdn-icons-png.flaticon.com/512/808/808439.png", // EV charger icon
+  iconUrl: "https://toppng.com/uploads/preview/map-marker-icon-600x-map-marker-11562939743ayfahlvygl.png", // EV charger icon
   iconSize: [40, 40], // size of the icon
   iconAnchor: [20, 40], // point of the icon which corresponds to marker location
   popupAnchor: [0, -40], // where the popup opens relative to the iconAnchor

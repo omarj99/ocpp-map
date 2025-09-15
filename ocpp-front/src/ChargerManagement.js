@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import ChargerMap from './ChargerMap';
+import ChargerMap from './modules/ChargerMangment/ChargerMap';
 import { Search, Plus, Edit2, Trash2 } from 'lucide-react';
 import { getToken } from './auth';
 

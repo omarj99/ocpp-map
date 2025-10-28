@@ -8,62 +8,72 @@ function Login({ onLogin }) {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-    try {
-      const res = await fetch('http://localhost:8080/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
-      });
-      const data = await res.json();
-      if (res.ok && (data.token || data.access_token)) {
-        const token = data.token || data.access_token;
-        // Decode JWT to get role
-        function parseJwt (token) {
-          try {
-            return JSON.parse(atob(token.split('.')[1]));
-          } catch (e) {
-            return null;
-          }
+const handleSubmit = async (e) => {
+  e.preventDefault();
+  setError('');
+  setLoading(true);
+  try {
+    const res = await fetch('http://localhost:8080/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+
+    if (res.ok && (data.token || data.access_token)) {
+      const token = data.token || data.access_token;
+      localStorage.setItem('token', token);
+
+      // Decode JWT
+      const parseJwt = (token) => {
+        try {
+          return JSON.parse(atob(token.split('.')[1]));
+        } catch (e) {
+          return null;
         }
-        const payload = parseJwt(token);
-        const userId = payload && (payload.id || payload.user_id || payload.sub);
-        if (!userId) {
-          setError('Login failed: user id not found in token.');
-          setLoading(false);
-          return;
-        }
-        // Fetch user details to check role
-        fetch(`http://localhost:8080/api/users/${userId}`, {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          }
-        })
-          .then(res => res.json())
-          .then(user => {
-            if (user.role === 'admin' || user.role === 'operator') {
-              localStorage.setItem('token', token);
-              onLogin();
-              navigate('/');
-            } else {
-              setError('Access denied: only admin or operator can log in.');
-            }
-          })
-          .catch(() => {
-            setError('Login failed: could not verify user role.');
-          });
-      } else {
-        setError(data.message || data.error || 'Login failed');
+      };
+      const payload = parseJwt(token);
+      const userId = payload && (payload.id || payload.user_id || payload.sub);
+      if (!userId) {
+        setError('Login failed: user id not found in token.');
+        setLoading(false);
+        return;
       }
-    } catch (err) {
-      setError('Network error');
+
+      // Fetch user details
+      const userRes = await fetch(`http://localhost:8080/api/users/${userId}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!userRes.ok) {
+        throw new Error('Could not verify user role');
+      }
+
+      const user = await userRes.json();
+      console.log('User object:', user);
+
+      // Check role
+      if (user.role === 'admin' || user.role === 'operator') {
+        //onLogin();
+        navigate('/');
+      } else {
+        setError('Access denied: only admin or operator can log in.');
+      }
+
+    } else {
+      setError(data.message || data.error || 'Login failed');
     }
-    setLoading(false);
-  };
+
+  } catch (err) {
+    console.error(err);
+    setError(err.message || 'Network error');
+  }
+  setLoading(false);
+};
+
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-br from-blue-50 via-white to-blue-100">

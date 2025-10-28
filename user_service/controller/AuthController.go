@@ -31,7 +31,7 @@ type LoginRequest struct {
 	Password string `json:"password" binding:"required"`
 }
 
-// RegisterRequest struct for registration validation  
+// RegisterRequest struct for registration validation
 type RegisterRequest struct {
 	Name     string `json:"name" binding:"required"`
 	Email    string `json:"email" binding:"required,email"`
@@ -139,9 +139,9 @@ func Login(c *gin.Context) {
 	user.Password = ""
 
 	c.JSON(http.StatusOK, gin.H{
-		"user":         user,
-		"access_token": tokens.AccessToken,
-		"token":        tokens.AccessToken, // For compatibility with frontend expecting "token"
+		"user":          user,
+		"access_token":  tokens.AccessToken,
+		"token":         tokens.AccessToken, // For compatibility with frontend expecting "token"
 		"refresh_token": tokens.RefreshToken,
 	})
 }

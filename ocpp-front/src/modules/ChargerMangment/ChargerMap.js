@@ -1,45 +1,60 @@
-import React from "react";
-import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
-import L from "leaflet";
+import React, { useMemo } from "react";
+import { MapContainer, TileLayer, Marker, Popup, useMapEvents } from "react-leaflet";
 
-// Custom marker icon
-const chargerIcon = new L.Icon({
-  iconUrl: "https://toppng.com/uploads/preview/map-marker-icon-600x-map-marker-11562939743ayfahlvygl.png", // EV charger icon
-  iconSize: [40, 40], // size of the icon
-  iconAnchor: [20, 40], // point of the icon which corresponds to marker location
-  popupAnchor: [0, -40], // where the popup opens relative to the iconAnchor
-});
+const MapClickHandler = ({ onClick }) => {
+  useMapEvents({
+    click: onClick,
+  });
+  return null;
+};
 
-const ChargerMap = () => {
-  const position = [36.8065, 10.1815]; // Tunis, Tunisia
+const ChargerMap = ({ onMapClick, marker, chargers }) => {
+  const center = useMemo(() => [36.8065, 10.1815], []);
 
   return (
-    <MapContainer
-      center={position}
-      zoom={13}
-      style={{ height: "100vh", width: "100%" }}
-    >
-      {/* Base Map */}
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/">OpenStreetMap</a> contributors'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
+    <div className="border border-gray-200 rounded-lg overflow-hidden shadow-sm mx-2 my-2">
+      <MapContainer
+        key="map-container"
+        center={center}
+        zoom={13}
+        style={{ 
+          height: "40vh",      // Reduced to 40vh for better compatibility
+          width: "90%",        // Reduced width for better margins
+          maxHeight: "400px",  // Reduced maximum height
+          minHeight: "250px",  // Reduced minimum height
+          margin: "0.5rem auto" // Smaller margins
+        }}
+        updateWhenZooming={false}
+        updateWhenIdle={false}
+        preferCanvas={true}
+      >
+        <TileLayer 
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          keepBuffer={30}
+        />
+        
+        {marker && (
+          <Marker 
+            position={[marker.lat, marker.lng]}
+            key={`marker-${marker.lat}-${marker.lng}`}
+          >
+            <Popup>New Charger Location</Popup>
+          </Marker>
+        )}
 
-      {/* Marker with custom icon */}
-      <Marker position={position} icon={chargerIcon}>
-        <Popup>
-          <div style={{ textAlign: "center" }}>
-            <h3>⚡ EV Charger</h3>
-            <p>Location: Tunis, Tunisia</p>
-            <button style={{ padding: "5px 10px", borderRadius: "5px" }}>
-              Start Charging
-            </button>
-          </div>
-        </Popup>
-      </Marker>
-    </MapContainer>
+        {chargers?.map(charger => (
+          <Marker 
+            key={`charger-${charger.id}`}
+            position={[charger.latitude, charger.longitude]}
+          >
+            <Popup>{charger.name}</Popup>
+          </Marker>
+        ))}
+
+        {onMapClick && <MapClickHandler onClick={onMapClick} />}
+      </MapContainer>
+    </div>
   );
 };
 
-export default ChargerMap;
+export default React.memo(ChargerMap);

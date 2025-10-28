@@ -15,7 +15,10 @@ import {
   DollarSign,
   Target,
   Clock,
-  Shield
+  Shield,
+  RefreshCw,  // Add this import
+  AlertCircle,
+  BatteryCharging
 } from 'lucide-react';
 import {
   LineChart,
@@ -78,13 +81,6 @@ const Dashboard = () => {
     totalEnergy: 0
   });
 
-  // Toast notification system
-  const [toasts, setToasts] = useState([]);
-  const showToast = (message, type = 'info') => {
-    const id = Date.now();
-    setToasts(prev => [...prev, { id, message, type }]);
-    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 3000);
-  };
 
   // API endpoints - assuming both services run on different ports
   const USERS_API_URL = 'http://localhost:8080/api/users';
@@ -107,7 +103,6 @@ const Dashboard = () => {
 
   // Fetch real data from microservices (users, chargers, feedback)
   useEffect(() => {
-    let intervalId;
     const fetchData = async () => {
       try {
         setLoading(true);
@@ -133,33 +128,93 @@ const Dashboard = () => {
         const usersData = await usersResponse.json();
         const userList = Array.isArray(usersData) ? usersData : Array.isArray(usersData.users) ? usersData.users : [];
         setUsers(userList);
-        // Handle CPS data
+
         let cpsList = [];
         if (cpsResponse.ok) {
           const cpsData = await cpsResponse.json();
           cpsList = Array.isArray(cpsData) ? cpsData : Array.isArray(cpsData.cps) ? cpsData.cps : [];
           setChargePoints(cpsList);
         }
-        // Handle feedback data
+
         let feedbackList = [];
         if (feedbackResponse.ok) {
           const feedbackData = await feedbackResponse.json();
           feedbackList = Array.isArray(feedbackData) ? feedbackData : Array.isArray(feedbackData.feedbacks) ? feedbackData.feedbacks : [];
         }
-        // Calculate real statistics
+
         calculateDashboardStats(userList);
         calculateChargerStats(cpsList);
         calculateFeedbackStats(feedbackList);
-        showToast('Data loaded successfully', 'success');
       } catch (err) {
         setError(err.message || 'Failed to load dashboard data');
-        showToast('Failed to load data: ' + err.message, 'error');
       } finally {
         setLoading(false);
       }
     };
     fetchData();
   }, []);
+
+  // Add real-time updates
+  useEffect(() => {
+    const updateInterval = setInterval(() => {
+      fetchDashboardData();
+    }, 30000); // Update every 30 seconds
+
+    return () => clearInterval(updateInterval);
+  }, []);
+
+  // Fetch dashboard data function
+  const fetchDashboardData = async () => {
+    try {
+      const token = getToken();
+      if (!token) throw new Error('No authentication token found');
+      const headers = {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      };
+      
+      const [usersResponse, cpsResponse, feedbackResponse] = await Promise.all([
+        fetch(USERS_API_URL, { headers }),
+        fetch(CPS_API_URL, { headers }).catch(err => {
+          console.warn('CPS service unavailable:', err);
+          return { ok: false, json: () => Promise.resolve([]) };
+        }),
+        fetch('http://localhost:8082/api/feedbacks', { headers }).catch(err => {
+          console.warn('Feedback service unavailable:', err);
+          return { ok: false, json: () => Promise.resolve([]) };
+        })
+      ]);
+
+      // Process responses and update states
+      if (!usersResponse.ok) throw new Error('Failed to fetch users');
+      const usersData = await usersResponse.json();
+      const userList = Array.isArray(usersData) ? usersData : Array.isArray(usersData.users) ? usersData.users : [];
+      setUsers(userList);
+
+      // Handle CPS data
+      let cpsList = [];
+      if (cpsResponse.ok) {
+        const cpsData = await cpsResponse.json();
+        cpsList = Array.isArray(cpsData) ? cpsData : Array.isArray(cpsData.cps) ? cpsData.cps : [];
+        setChargePoints(cpsList);
+      }
+
+      // Handle feedback data
+      let feedbackList = [];
+      if (feedbackResponse.ok) {
+        const feedbackData = await feedbackResponse.json();
+        feedbackList = Array.isArray(feedbackData) ? feedbackData : Array.isArray(feedbackData.feedbacks) ? feedbackData.feedbacks : [];
+      }
+
+      // Calculate statistics
+      calculateDashboardStats(userList);
+      calculateChargerStats(cpsList);
+      calculateFeedbackStats(feedbackList);
+      
+    } catch (error) {
+      console.error('Error fetching dashboard data:', error);
+    } 
+  };
 
   // Calculate feedback statistics
   const calculateFeedbackStats = (feedbackList) => {
@@ -329,201 +384,253 @@ const Dashboard = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 p-6">
-      {/* Toast notifications */}
-      <div className="fixed top-4 right-4 z-50 space-y-2">
-        {toasts.map(toast => (
-          <div 
-            key={toast.id} 
-            className={`px-4 py-3 rounded shadow-lg text-white font-medium transition 
-              ${toast.type === 'success' ? 'bg-green-600' : toast.type === 'error' ? 'bg-red-600' : 'bg-blue-600'}`}
-          >
-            {toast.message}
-          </div>
-        ))}
-      </div>
-
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="mb-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="mb-8">
           <div>
             <h1 className="text-3xl font-bold text-gray-900 mb-2">Dashboard</h1>
-            <p className="text-gray-600">EV charging network analytics and performance metrics</p>
-          </div>
-          <div className="flex gap-2">
-            <button
-              onClick={goToUserManagement}
-              className="flex items-center px-6 py-2 bg-green-600 text-white rounded-lg shadow hover:bg-green-700 transition"
-            >
-              <User className="w-4 h-4 mr-2" />
-              User Management
-            </button>
-            <button
-              onClick={goToChargerManagement}
-              className="flex items-center px-6 py-2 bg-blue-600 text-white rounded-lg shadow hover:bg-blue-700 transition"
-            >
-              <Battery className="w-4 h-4 mr-2" />
-              Charger Management
-            </button>
-            <button
-              onClick={goToFeedbackManagement}
-              className="flex items-center px-6 py-2 bg-purple-600 text-white rounded-lg shadow hover:bg-purple-700 transition"
-            >
-              <MessageSquare className="w-4 h-4 mr-2" />
-              Feedback Management
-            </button>
           </div>
         </div>
 
-        {error && (
-          <div className="mb-6 p-4 bg-red-100 border border-red-400 text-red-700 rounded-lg">
-            {error}
+        {/* Add live status indicator */}
+        <div className="mb-6 flex items-center justify-between bg-green-50 p-3 rounded-lg border border-green-200">
+          <div className="flex items-center">
+            <div className="relative">
+              <div className="absolute top-0 left-0 w-3 h-3">
+                <span className="absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75 animate-ping"></span>
+                <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+              </div>
+            </div>
+            <span className="ml-6 text-green-700">System Status: Operational</span>
           </div>
-        )}
+          <div className="flex items-center space-x-4 text-sm text-green-700">
+            <span>Active Chargers: {chargerStats.availableChargers}</span>
+            <span>•</span>
+            <span>Online Users: {dashboardStats.activeUsers}</span>
+          </div>
+        </div>
 
-        {/* Main KPI Cards */}
+        {/* Main KPI Cards with enhanced colors */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <div className="bg-gradient-to-br from-blue-200 to-blue-100 p-6 rounded-lg border shadow-md">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-3xl font-bold text-blue-800">{dashboardStats.totalUsers}</div>
-                <div className="text-sm text-blue-900">Total Users</div>
-                <div className="flex items-center mt-2">
-                  <TrendingUp className="w-4 h-4 text-green-600 mr-1" />
-                  <span className="text-sm text-green-600">+{dashboardStats.userGrowthRate}% this month</span>
-                </div>
+          {/* User Statistics Card - Blue Theme */}
+          <div className="bg-gradient-to-br from-blue-500 to-blue-600 p-6 rounded-lg shadow-lg hover:shadow-xl transition-all duration-300">
+            <div className="flex items-center justify-between mb-4">
+              <div className="p-2 bg-white/20 backdrop-blur-sm rounded-lg">
+                <Users className="w-6 h-6 text-white" />
               </div>
-              <Users className="w-12 h-12 text-blue-600" />
+              <span className="px-2 py-1 text-xs font-semibold bg-white/25 text-white rounded-full backdrop-blur-sm">
+                +{dashboardStats.userGrowthRate}%
+              </span>
+            </div>
+            <h3 className="text-2xl font-bold text-white">{dashboardStats.totalUsers}</h3>
+            <p className="text-sm text-blue-100 mt-1">Total Users</p>
+            <div className="mt-4 flex items-center text-xs text-blue-100">
+              <Activity className="w-4 h-4 mr-1" />
+              {dashboardStats.activeUsers} active now
             </div>
           </div>
-          <div className="bg-gradient-to-br from-yellow-200 to-yellow-100 p-6 rounded-lg border shadow-md">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-3xl font-bold text-yellow-800">{chargerStats.utilizationRate}%</div>
-                <div className="text-sm text-yellow-900">Network Utilization</div>
-                <div className="flex items-center mt-2">
-                  <Target className="w-4 h-4 text-yellow-600 mr-1" />
-                  <span className="text-sm text-yellow-600">{chargerStats.totalSessions} sessions</span>
-                </div>
+
+          {/* Network Utilization Card - Purple Theme */}
+          <div className="bg-gradient-to-br from-purple-500 to-purple-600 p-6 rounded-lg shadow-lg hover:shadow-xl transition-all duration-300">
+            <div className="flex items-center justify-between mb-4">
+              <div className="p-2 bg-white/20 backdrop-blur-sm rounded-lg">
+                <Zap className="w-6 h-6 text-white" />
               </div>
-              <Zap className="w-12 h-12 text-yellow-600" />
+              <span className="px-2 py-1 text-xs font-semibold bg-white/25 text-white rounded-full backdrop-blur-sm">
+                {chargerStats.totalSessions} sessions
+              </span>
+            </div>
+            <h3 className="text-2xl font-bold text-white">{chargerStats.utilizationRate}%</h3>
+            <p className="text-sm text-purple-100 mt-1">Network Utilization</p>
+            <div className="mt-4 flex items-center text-xs text-purple-100">
+              <Battery className="w-4 h-4 mr-1" />
+              {chargerStats.chargingChargers} charging now
             </div>
           </div>
-          <div className="bg-gradient-to-br from-purple-200 to-purple-100 p-6 rounded-lg border shadow-md">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-3xl font-bold text-purple-800">{feedbackStats.satisfactionRate}%</div>
-                <div className="text-sm text-purple-900">Satisfaction Rate</div>
-                <div className="flex items-center mt-2">
-                  <Star className="w-4 h-4 text-purple-600 mr-1" />
-                  <span className="text-sm text-purple-600">{feedbackStats.averageRating}/5.0 rating</span>
-                </div>
+
+          {/* Satisfaction Rate Card - Green Theme */}
+          <div className="bg-gradient-to-br from-emerald-500 to-emerald-600 p-6 rounded-lg shadow-lg hover:shadow-xl transition-all duration-300">
+            <div className="flex items-center justify-between mb-4">
+              <div className="p-2 bg-white/20 backdrop-blur-sm rounded-lg">
+                <Star className="w-6 h-6 text-white" />
               </div>
-              <Shield className="w-12 h-12 text-purple-600" />
+              <span className="px-2 py-1 text-xs font-semibold bg-white/25 text-white rounded-full backdrop-blur-sm">
+                {feedbackStats.averageRating}/5.0
+              </span>
+            </div>
+            <h3 className="text-2xl font-bold text-white">{feedbackStats.satisfactionRate}%</h3>
+            <p className="text-sm text-emerald-100 mt-1">Satisfaction Rate</p>
+            <div className="mt-4 flex items-center text-xs text-emerald-100">
+              <MessageSquare className="w-4 h-4 mr-1" />
+              {feedbackStats.totalFeedback} total reviews
+            </div>
+          </div>
+
+          {/* Energy Delivered Card - Orange Theme */}
+          <div className="bg-gradient-to-br from-orange-500 to-orange-600 p-6 rounded-lg shadow-lg hover:shadow-xl transition-all duration-300">
+            <div className="flex items-center justify-between mb-4">
+              <div className="p-2 bg-white/20 backdrop-blur-sm rounded-lg">
+                <Battery className="w-6 h-6 text-white" />
+              </div>
+              <span className="px-2 py-1 text-xs font-semibold bg-white/25 text-white rounded-full backdrop-blur-sm">
+                Today
+              </span>
+            </div>
+            <h3 className="text-2xl font-bold text-white">{chargerStats.totalEnergy.toLocaleString()} kWh</h3>
+            <p className="text-sm text-orange-100 mt-1">Energy Delivered</p>
+            <div className="mt-4 flex items-center text-xs text-orange-100">
+              <Clock className="w-4 h-4 mr-1" />
+              {chargerStats.averageSessionTime} min avg. session
             </div>
           </div>
         </div>
 
-        {/* Secondary KPI Row */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-          <div className="bg-white p-4 rounded-lg shadow border">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-xl font-bold text-gray-900">{chargerStats.totalEnergy.toLocaleString()} kWh</div>
-                <div className="text-xs text-gray-600">Energy Delivered</div>
-              </div>
-              <Battery className="w-8 h-8 text-blue-500" />
-            </div>
-          </div>
-          
-          <div className="bg-white p-4 rounded-lg shadow border">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xl font-bold text-gray-900">{chargerStats.availableChargers}/{chargerStats.totalChargers}</div>
-                  <div className="text-xs text-gray-600">Available Chargers</div>
+        {/* Secondary Stats Grid - Uniform sizing and spacing */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-8">
+          {[
+            {
+              title: "Available Chargers",
+              value: `${chargerStats.availableChargers}/${chargerStats.totalChargers}`,
+              icon: <Zap className="w-5 h-5 text-green-500" />,
+              color: "green"
+            },
+            {
+              title: "Charging Chargers",
+              value: `${chargerStats.chargingChargers}/${chargerStats.totalChargers}`,
+              icon: <BatteryCharging className="w-5 h-5 text-blue-500" />,
+              color: "blue"
+            },
+            {
+              title: "Active Users",
+              value: `${dashboardStats.activeUsers}/${dashboardStats.totalUsers}`,
+              icon: <Users className="w-5 h-5 text-yellow-500" />,
+              color: "yellow"
+            },
+            {
+              title: "New Users",
+              value: dashboardStats.newUsersThisMonth,
+              icon: <TrendingUp className="w-5 h-5 text-purple-500" />,
+              color: "purple"
+            }
+          ].map((stat, index) => (
+            <div key={index} className="bg-white p-4 rounded-lg shadow-md border border-gray-100">
+              <div className="flex items-center justify-between mb-2">
+                <div className={`p-2 bg-${stat.color}-50 rounded-lg`}>
+                  {stat.icon}
                 </div>
-                <Zap className="w-8 h-8 text-green-500" />
               </div>
+              <h4 className="text-xl font-bold text-gray-900">{stat.value}</h4>
+              <p className="text-xs text-gray-600">{stat.title}</p>
             </div>
-            <div className="bg-white p-4 rounded-lg shadow border">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xl font-bold text-gray-900">{chargerStats.chargingChargers}/{chargerStats.totalChargers}</div>
-                  <div className="text-xs text-gray-600">Charging Chargers</div>
-                </div>
-                <Zap className="w-8 h-8 text-blue-500" />
-              </div>
-            </div>
-            <div className="bg-white p-4 rounded-lg shadow border">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xl font-bold text-gray-900">{chargerStats.finishingChargers}/{chargerStats.totalChargers}</div>
-                  <div className="text-xs text-gray-600">Finishing Chargers</div>
-                </div>
-                <Zap className="w-8 h-8 text-yellow-500" />
-              </div>
-            </div>
-          
-          <div className="bg-white p-4 rounded-lg shadow border">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-xl font-bold text-gray-900">{dashboardStats.activeUsers}/{dashboardStats.totalUsers}</div>
-                <div className="text-xs text-gray-600">Active Users</div>
-              </div>
-              <Users className="w-8 h-8 text-yellow-500" />
-            </div>
-          </div>
-          
-          <div className="bg-white p-4 rounded-lg shadow border">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-xl font-bold text-gray-900">{dashboardStats.newUsersThisMonth}</div>
-                <div className="text-xs text-gray-600">New Users This Month</div>
-              </div>
-              <TrendingUp className="w-8 h-8 text-purple-500" />
-            </div>
-          </div>
+          ))}
         </div>
 
         {/* Charts Section */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-          {/* User Growth Chart */}
-          <div className="bg-white p-6 rounded-lg shadow">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-              <TrendingUp className="w-5 h-5 mr-2" />
-              User Growth Trend
-            </h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <AreaChart data={userGrowthData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="month" />
-                <YAxis />
-                <Tooltip />
-                <Legend />
-                <Area type="monotone" dataKey="users" stackId="1" stroke="#3B82F6" fill="#3B82F6" fillOpacity={0.6} />
-                <Area type="monotone" dataKey="newUsers" stackId="2" stroke="#10B981" fill="#10B981" fillOpacity={0.8} />
-              </AreaChart>
-            </ResponsiveContainer>
+        <div className="mb-8">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            {/* User Growth Chart */}
+            <div className="bg-white p-6 rounded-lg shadow-lg">
+              <div className="flex items-center justify-between mb-6">
+                <h3 className="text-lg font-semibold text-gray-900 flex items-center">
+                  <TrendingUp className="w-5 h-5 mr-2" />
+                  User Growth Trend
+                </h3>
+              </div>
+              <div className="h-[400px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={userGrowthData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="month" />
+                    <YAxis />
+                    <Tooltip />
+                    <Legend wrapperStyle={{ paddingTop: '20px' }} />
+                    <Area 
+                      type="monotone" 
+                      dataKey="users" 
+                      stackId="1" 
+                      stroke="#3B82F6" 
+                      fill="#3B82F6" 
+                      fillOpacity={0.6} 
+                      name="Total Users"
+                    />
+                    <Area 
+                      type="monotone" 
+                      dataKey="newUsers" 
+                      stackId="2" 
+                      stroke="#10B981" 
+                      fill="#10B981" 
+                      fillOpacity={0.8} 
+                      name="New Users"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* User Distribution Pie Chart */}
+            <div className="bg-white p-6 rounded-lg shadow-lg">
+              <h3 className="text-lg font-semibold text-gray-900 mb-6 flex items-center">
+                <Users className="w-5 h-5 mr-2" />
+                User Distribution
+              </h3>
+              <div className="h-[400px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={userDistributionData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={120}
+                      paddingAngle={5}
+                      dataKey="value"
+                      label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                    >
+                      {userDistributionData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                    <Legend verticalAlign="bottom" height={36} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
           </div>
 
-        </div>
-
-        {/* Charger Utilization Bar Chart */}
-        <div className="bg-white p-6 rounded-lg shadow mb-8">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-            <BarChart3 className="w-5 h-5 mr-2" />
-            Station Performance Overview
-          </h3>
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={chargerUtilizationData}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="station" />
-              <YAxis />
-              <Tooltip />
-              <Legend />
-              <Bar dataKey="utilization" fill="#F59E0B" name="Utilization %" />
-              <Bar dataKey="sessions" fill="#3B82F6" name="Total Sessions" />
-            </BarChart>
-          </ResponsiveContainer>
+          {/* Charger Utilization Bar Chart - Full Width */}
+          <div className="bg-white p-6 rounded-lg shadow-lg">
+            <h3 className="text-lg font-semibold text-gray-900 mb-6 flex items-center">
+              <BarChart3 className="w-5 h-5 mr-2" />
+              Station Performance Overview
+            </h3>
+            <div className="h-[400px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart 
+                  data={chargerUtilizationData}
+                  margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="station" />
+                  <YAxis />
+                  <Tooltip />
+                  <Legend wrapperStyle={{ paddingTop: '20px' }} />
+                  <Bar 
+                    dataKey="utilization" 
+                    fill="#F59E0B" 
+                    name="Utilization %" 
+                    radius={[4, 4, 0, 0]}
+                  />
+                  <Bar 
+                    dataKey="sessions" 
+                    fill="#3B82F6" 
+                    name="Total Sessions"
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
         </div>
 
         {/* Quick Actions */}

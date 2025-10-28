@@ -314,6 +314,7 @@ func (s *OCPPServer) handleStartTransaction(chargerID string, payload map[string
 	lastTransactionIDs[chargerID] = transactionID
 	lastTransactionMu.Unlock()
 
+	// call transaction svc to add transaction record
 	return map[string]interface{}{
 		"transactionId": transactionID,
 		"idTagInfo": map[string]interface{}{
@@ -330,7 +331,7 @@ func (s *OCPPServer) handleStopTransaction(chargerID string, payload map[string]
 	lastTransactionMu.Lock()
 	delete(lastTransactionIDs, chargerID)
 	lastTransactionMu.Unlock()
-
+	// call transaction svc to stop transaction record
 	return map[string]interface{}{
 		"idTagInfo": map[string]interface{}{
 			"status": "Accepted",
@@ -341,6 +342,7 @@ func (s *OCPPServer) handleStopTransaction(chargerID string, payload map[string]
 func (s *OCPPServer) handleMeterValues(chargerID string, payload map[string]interface{}) map[string]interface{} {
 	connectorID := int(payload["connectorId"].(float64))
 	log.Printf("Meter values from %s connector %d", chargerID, connectorID)
+	// call transaction svc to upadte meter values
 	return map[string]interface{}{}
 }
 

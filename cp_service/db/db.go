@@ -18,7 +18,7 @@ import (
 // DB est une instance globale de la base de données accessible partout
 var DB *bun.DB
 
-func NewDB(cfg configs.PostgresConfig) (*sql.DB, error) {
+func NewDB(cfg configs.PostgresConfig) (*bun.DB, error) {
 	// Vérifier si le port PostgreSQL est celui par défaut (5432)
 	if cfg.Port != "5432" {
 		log.Printf("⚠️ Warning: You are using port %s which is not the default PostgreSQL port (5432)", cfg.Port)
@@ -31,7 +31,7 @@ func NewDB(cfg configs.PostgresConfig) (*sql.DB, error) {
 
 	log.Printf("Database connecting to %s:%s", cfg.Host, cfg.Port)
 
-	// Créer un connecteur avec des options personnalisées					
+	// Créer un connecteur avec des options personnalisées
 	connector := pgdriver.NewConnector(
 		pgdriver.WithDSN(dsn),
 		pgdriver.WithTimeout(5*time.Second),
@@ -145,8 +145,13 @@ func NewDB(cfg configs.PostgresConfig) (*sql.DB, error) {
 		return nil, fmt.Errorf("failed to create schema: %w", err)
 	}
 
+	// After database connection is established
+	if err := RunMigrations(DB); err != nil {
+		log.Fatal("Failed to run migrations:", err)
+	}
+
 	log.Printf("Connected to database %s on %s:%s", cfg.DBName, cfg.Host, cfg.Port)
-	return sqldb, nil
+	return DB, nil
 }
 
 // createSchema crée les tables dans la base de données

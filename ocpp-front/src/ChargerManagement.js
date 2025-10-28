@@ -16,8 +16,11 @@ const EVChargingManagement = ({ onLogout }) => {
   const [statusFilter, setStatusFilter] = useState('');
   const [enabledFilter, setEnabledFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const ITEMS_PER_PAGE = 8;
-
+  const itemsPerPage = 10; // or whatever number you prefer
+  // Add these after your existing state declarations
+  const [showLocationModal, setShowLocationModal] = useState(false);
+  const [tempChargerData, setTempChargerData] = useState(null);
+  const [selectedLocation, setSelectedLocation] = useState(null);
   // Add state for loading charger commands
   const [commandLoading, setCommandLoading] = useState({}); // { [id]: boolean }
 
@@ -38,9 +41,20 @@ const EVChargingManagement = ({ onLogout }) => {
       const res = await fetch(API_URL, {
         headers: { 'Authorization': `Bearer ${getToken()}` }
       });
-      if (res.status === 401) { onLogout && onLogout(); return; }
+      if (res.status === 401) { 
+        onLogout && onLogout(); 
+        return; 
+      }
       const data = await res.json();
-      setChargingPoints(data);
+      
+      // Preserve current page when updating data
+      setChargingPoints(prevPoints => {
+        // Only update if data has actually changed
+        if (JSON.stringify(prevPoints) !== JSON.stringify(data)) {
+          return data;
+        }
+        return prevPoints;
+      });
     } catch (err) {
       // handle error
     }
@@ -53,10 +67,13 @@ const EVChargingManagement = ({ onLogout }) => {
   // Polling for real-time updates
   useEffect(() => {
     const interval = setInterval(() => {
-      fetchChargers();
-    }, 5000); // refresh every 5 seconds
+      // Only fetch if not in add/edit mode
+      if (!showAddModal && !showLocationModal) {
+        fetchChargers();
+      }
+    }, 5000);
     return () => clearInterval(interval);
-  }, []);
+  }, [showAddModal, showLocationModal]);
 
   // Filter and sort logic
   useEffect(() => {
@@ -85,13 +102,14 @@ const EVChargingManagement = ({ onLogout }) => {
       }
     });
 
-    setCurrentPage(1); // Reset to first page on filter/sort change
     setFilteredPoints(filtered);
   }, [chargingPoints, searchTerm, sortField, sortDirection, statusFilter, enabledFilter]);
 
   // Pagination logic
-  const totalPages = Math.ceil(filteredPoints.length / ITEMS_PER_PAGE);
-  const paginatedPoints = filteredPoints.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+  const indexOfLastItem = currentPage * itemsPerPage;
+  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
+  const currentItems = filteredPoints.slice(indexOfFirstItem, indexOfLastItem);
+  const totalPages = Math.ceil(filteredPoints.length / itemsPerPage);
 
   const toggleEnable = async (id) => {
     const point = chargingPoints.find(p => p.id === id);
@@ -152,52 +170,43 @@ const EVChargingManagement = ({ onLogout }) => {
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
-    // Prepare payload, only include 'enabled' if set to true or false
-    const payload = {
+    // Save form data temporarily and show map modal
+    setTempChargerData({
       ...form,
       ratings: Number(form.ratings),
       sessions: Number(form.sessions)
+    });
+    setShowLocationModal(true);
+    setShowAddModal(false);
+  };
+
+  const handleLocationConfirm = async (location) => {
+    const finalData = {
+      ...tempChargerData,
+      latitude: location.lat,
+      longitude: location.lng
     };
-    if (form.enabled === true || form.enabled === false) {
-      payload.enabled = form.enabled;
-    } else {
-      delete payload.enabled;
+
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${getToken()}`
+        },
+        body: JSON.stringify(finalData)
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setChargingPoints(prev => [...prev, data]);
+        showToast('Charger added successfully!', 'success');
+      }
+    } catch (error) {
+      showToast('Failed to add charger', 'error');
     }
-    if (modalMode === 'add') {
-      // Create
-      try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${getToken()}`
-          },
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        if (res.ok) {
-          setChargingPoints(prev => Array.isArray(prev) ? [...prev, data] : [data]);
-          closeModal();
-        }
-      } catch { }
-    } else {
-      // Edit
-      try {
-        const res = await fetch(`${API_URL}/${form.id}`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${getToken()}`
-          },
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        if (res.ok) {
-          setChargingPoints(prev => Array.isArray(prev) ? prev.map(p => p.id === form.id ? data : p) : [data]);
-          closeModal();
-        }
-      } catch { }
-    }
+    setShowLocationModal(false);
+    setTempChargerData(null);
+    setSelectedLocation(null);
   };
 
   const deletePoint = async (id) => {
@@ -222,11 +231,6 @@ const EVChargingManagement = ({ onLogout }) => {
   const SortIcon = ({ field }) => {
     if (sortField !== field) return null;
     return sortDirection === 'asc' ? '↑' : '↓';
-  };
-
-  const handlePageChange = (page) => {
-    if (page < 1 || page > totalPages) return;
-    setCurrentPage(page);
   };
 
   // In render, use safe fallback for chargingPoints and filteredPoints
@@ -264,6 +268,60 @@ const EVChargingManagement = ({ onLogout }) => {
     }
   };
 
+  const LocationSelectionModal = ({ onConfirm, onCancel }) => {
+    const [marker, setMarker] = useState(null);
+
+    const handleMapClick = (e) => {
+      const { lat, lng } = e.latlng;
+      setMarker({ lat, lng });
+    };
+
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        {/* Increased width and height */}
+        <div className="bg-white p-6 rounded-lg w-3/4 h-4/5">
+          <h3 className="text-xl font-bold mb-4">Select Charger Location</h3>
+          <p className="text-gray-600 mb-4">Click on the map to place the charger marker</p>
+
+          {/* Increased map container height */}
+          <div className="h-[calc(100%-8rem)] mb-4">
+            <ChargerMap 
+              onMapClick={handleMapClick} 
+              marker={marker}
+              style={{ 
+                height: "700px",     // Increased height
+                maxHeight: "800px",  // Increased maximum height
+                width: "100%",       // Full width of container
+                margin: "0 auto"     // Center the map
+              }}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 mt-4">
+            <button
+              onClick={() => onConfirm(marker)}
+              disabled={!marker}
+              className="bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50"
+            >
+              Confirm Location
+            </button>
+            <button
+              onClick={onCancel}
+              className="bg-gray-200 px-4 py-2 rounded"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // Add this function with your other handlers
+  const handlePageChange = (pageNumber) => {
+    if (pageNumber < 1 || pageNumber > totalPages) return;
+    setCurrentPage(pageNumber);
+  };
 
   return (
     <div className="min-h-screen bg-gray-50 p-6">
@@ -297,9 +355,8 @@ const EVChargingManagement = ({ onLogout }) => {
           </div>
         </div>
 
-        <ChargerMap />
         {/* Filter/Search Bar */}
-        <div className="flex flex-wrap items-center gap-4 mb-6 mt-6">
+        <div className="flex flex-wrap items-center gap-4 mb-6">
           <div className="flex items-center border rounded px-2 py-1 bg-white">
             <Search className="w-4 h-4 text-gray-400 mr-1" />
             <input
@@ -392,7 +449,7 @@ const EVChargingManagement = ({ onLogout }) => {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {paginatedPoints.map(point => (
+              {currentItems.map(point => (
                 <tr key={point.id} className="hover:bg-gray-50">
                   <td className="p-4">{point.id}</td>
                   <td className="p-4">{point.name}</td>
@@ -450,30 +507,34 @@ const EVChargingManagement = ({ onLogout }) => {
           {/* Pagination Controls */}
           {totalPages > 1 && (
             <div className="flex justify-center items-center gap-2 py-4">
-              <button onClick={() => handlePageChange(currentPage - 1)} disabled={currentPage === 1} className="px-3 py-1 rounded border bg-gray-100 disabled:opacity-50">Prev</button>
+              <button 
+                onClick={() => handlePageChange(currentPage - 1)} 
+                disabled={currentPage === 1}
+                className="px-3 py-1 rounded border bg-gray-100 disabled:opacity-50"
+              >
+                Prev
+              </button>
               {Array.from({ length: totalPages }, (_, idx) => (
                 <button
                   key={idx}
                   onClick={() => handlePageChange(idx + 1)}
-                  className={`px-3 py-1 rounded border ${currentPage === idx + 1 ? 'bg-blue-600 text-white' : 'bg-gray-100'}`}
+                  className={`px-3 py-1 rounded border ${
+                    currentPage === idx + 1 ? 'bg-blue-600 text-white' : 'bg-gray-100'
+                  }`}
                 >
                   {idx + 1}
                 </button>
               ))}
-              <button onClick={() => handlePageChange(currentPage + 1)} disabled={currentPage === totalPages} className="px-3 py-1 rounded border bg-gray-100 disabled:opacity-50">Next</button>
+              <button 
+                onClick={() => handlePageChange(currentPage + 1)} 
+                disabled={currentPage === totalPages}
+                className="px-3 py-1 rounded border bg-gray-100 disabled:opacity-50"
+              >
+                Next
+              </button>
             </div>
           )}
         </div>
-
-        {/* Map of charger locations - shown below list and summary */}
-        {Array.isArray(safeChargingPoints) && safeChargingPoints.length > 0 &&
-          safeChargingPoints.some(cp => cp.latitude && cp.longitude) && (
-            <div className="my-8">
-              <h2 className="text-xl font-bold mb-2 text-gray-800">Charging Points Map</h2>
-              <ChargerMap chargers={safeChargingPoints.filter(cp => cp.latitude && cp.longitude)} />
-            </div>
-          )
-        }
 
         {/* Modal for Add/Edit */}
         {showAddModal && (
@@ -539,6 +600,16 @@ const EVChargingManagement = ({ onLogout }) => {
               </div>
             </form>
           </div>
+        )}
+
+        {showLocationModal && (
+          <LocationSelectionModal
+            onConfirm={handleLocationConfirm}
+            onCancel={() => {
+              setShowLocationModal(false);
+              setTempChargerData(null);
+            }}
+          />
         )}
       </div>
     </div>

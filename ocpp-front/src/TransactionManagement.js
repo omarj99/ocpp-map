@@ -1,901 +1,752 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  User, 
-  Zap, 
-  Search, 
-  Filter, 
-  Eye, 
-  Download, 
-  FileText, 
-  TrendingUp, 
-  DollarSign, 
-  Clock, 
-  CheckCircle, 
-  XCircle, 
-  AlertCircle,
-  Calendar,
-  ArrowUpDown,
-  MessageSquare
-} from 'lucide-react';
+import { Search, Filter, Eye, Edit, Trash2, Plus, Calendar, Zap, User, DollarSign, Clock, ChevronRight, MapPin, Battery } from 'lucide-react';
 
-// Mock data - replace with actual API calls
-const mockTransactions = [
-  {
-    id: 'TXN-001',
-    type: 'user',
-    date: '2024-01-15T10:30:00Z',
-    amount: 25.50,
-    transactionType: 'charging',
-    status: 'completed',
-    userName: 'John Smith',
-    userEmail: 'john@example.com',
-    chargingStation: 'Station Alpha-01',
-    duration: '2h 15m',
-    energyConsumed: '45 kWh',
-    sessionId: 'SES-001'
-  },
-  {
-    id: 'TXN-002',
-    type: 'cp',
-    date: '2024-01-15T09:15:00Z',
-    amount: 125.00,
-    transactionType: 'maintenance',
-    status: 'completed',
-    chargingPointId: 'CP-ALPHA-01',
-    chargingPointName: 'Alpha Mall Station 01',
-    description: 'Monthly maintenance fee',
-    location: 'Alpha Shopping Mall',
-    technician: 'Mike Johnson'
-  },
-  {
-    id: 'TXN-003',
-    type: 'user',
-    date: '2024-01-14T16:45:00Z',
-    amount: 18.75,
-    transactionType: 'charging',
-    status: 'pending',
-    userName: 'Sarah Johnson',
-    userEmail: 'sarah@example.com',
-    chargingStation: 'Station Beta-03',
-    duration: '1h 30m',
-    energyConsumed: '28 kWh',
-    sessionId: 'SES-002'
-  },
-  {
-    id: 'TXN-004',
-    type: 'cp',
-    date: '2024-01-14T14:20:00Z',
-    amount: 750.00,
-    transactionType: 'installation',
-    status: 'failed',
-    chargingPointId: 'CP-GAMMA-05',
-    chargingPointName: 'Gamma Office Park Station 05',
-    description: 'New charging point installation',
-    location: 'Gamma Business Center',
-    technician: 'Alex Chen'
-  },
-  {
-    id: 'TXN-005',
-    type: 'user',
-    date: '2024-01-13T11:10:00Z',
-    amount: 32.20,
-    transactionType: 'charging',
-    status: 'completed',
-    userName: 'Mike Chen',
-    userEmail: 'mike@example.com',
-    chargingStation: 'Station Gamma-05',
-    duration: '3h 00m',
-    energyConsumed: '55 kWh',
-    sessionId: 'SES-003'
-  },
-  {
-    id: 'TXN-006',
-    type: 'cp',
-    date: '2024-01-13T08:30:00Z',
-    amount: 2100.00,
-    transactionType: 'upgrade',
-    status: 'completed',
-    chargingPointId: 'CP-BETA-03',
-    chargingPointName: 'Beta Plaza Station 03',
-    description: 'Hardware upgrade to fast charging',
-    location: 'Beta Shopping Plaza',
-    technician: 'Sarah Williams'
-  }
-];
-
-const TransactionsPage = () => {
-  const [transactions, setTransactions] = useState(mockTransactions);
-  const [filteredTransactions, setFilteredTransactions] = useState(mockTransactions);
-  const [selectedView, setSelectedView] = useState('all'); // 'all', 'user', 'cp'
+const TransactionManagement = () => {
+  const [transactions, setTransactions] = useState([]);
+  const [filteredTransactions, setFilteredTransactions] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [chargers, setChargers] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
-  const [dateFilter, setDateFilter] = useState('');
-  const [sortField, setSortField] = useState('date');
-  const [sortDirection, setSortDirection] = useState('desc');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [viewMode, setViewMode] = useState('all'); // 'all', 'user', 'charger'
+  const [selectedEntity, setSelectedEntity] = useState(null);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [showModal, setShowModal] = useState(false);
-  const ITEMS_PER_PAGE = 10;
+  const [modalType, setModalType] = useState('view');
 
-  // Toast notification system
-  const [toasts, setToasts] = useState([]);
-  const showToast = (message, type = 'info') => {
-    const id = Date.now();
-    setToasts(prev => [...prev, { id, message, type }]);
-    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 3000);
-  };
+  // Sample users data
+  const sampleUsers = [
+    { id: 201, name: 'John Doe', email: 'john@example.com', totalSessions: 15, totalEnergy: 245.5 },
+    { id: 202, name: 'Jane Smith', email: 'jane@example.com', totalSessions: 8, totalEnergy: 156.2 },
+    { id: 203, name: 'Mike Johnson', email: 'mike@example.com', totalSessions: 3, totalEnergy: 45.8 },
+    { id: 204, name: 'Sarah Wilson', email: 'sarah@example.com', totalSessions: 22, totalEnergy: 387.3 }
+  ];
 
-  // Navigation helpers
-  const goToUserManagement = () => {
-    window.location.href = 'http://localhost:3000/users';
-  };
+  // Sample chargers data
+  const sampleChargers = [
+    { id: 101, name: 'Mall Parking - Station A', location: 'Downtown Mall', connectors: 2, status: 'online', totalSessions: 145 },
+    { id: 102, name: 'Office Complex - Fast Charger', location: 'Business District', connectors: 1, status: 'online', totalSessions: 98 },
+    { id: 103, name: 'Highway Rest Stop - Station 1', location: 'Highway 101', connectors: 4, status: 'maintenance', totalSessions: 234 },
+    { id: 104, name: 'Residential Area - Public Station', location: 'Green Valley', connectors: 2, status: 'online', totalSessions: 67 }
+  ];
 
-  const goToChargerManagement = () => {
-    window.location.href = 'http://localhost:3000/';
-  };
+  // Enhanced sample transactions with more realistic data
+  const sampleTransactions = [
+    {
+      id: 1, chargerId: 101, connectorId: 1, userId: 201, startedById: 201, endedById: 201,
+      startMeterValue: 1000.5, lastMeterValue: 1045.8, transactionBillId: 301, status: 'completed',
+      startTime: '2024-01-15T08:30:00Z', endTime: '2024-01-15T10:15:00Z',
+      createdAt: '2024-01-15T08:30:00Z', updatedAt: '2024-01-15T10:15:00Z'
+    },
+    {
+      id: 2, chargerId: 102, connectorId: 1, userId: 202, startedById: 202, endedById: null,
+      startMeterValue: 2500.2, lastMeterValue: 2535.7, transactionBillId: null, status: 'active',
+      startTime: '2024-01-15T14:20:00Z', endTime: null,
+      createdAt: '2024-01-15T14:20:00Z', updatedAt: '2024-01-15T15:45:00Z'
+    },
+    {
+      id: 3, chargerId: 103, connectorId: 2, userId: 203, startedById: 203, endedById: null,
+      startMeterValue: 750.0, lastMeterValue: 750.0, transactionBillId: null, status: 'failed',
+      startTime: '2024-01-15T12:00:00Z', endTime: null,
+      createdAt: '2024-01-15T12:00:00Z', updatedAt: '2024-01-15T12:05:00Z'
+    },
+    {
+      id: 4, chargerId: 101, connectorId: 2, userId: 201, startedById: 201, endedById: 201,
+      startMeterValue: 1200.0, lastMeterValue: 1278.4, transactionBillId: 302, status: 'completed',
+      startTime: '2024-01-14T16:45:00Z', endTime: '2024-01-14T19:30:00Z',
+      createdAt: '2024-01-14T16:45:00Z', updatedAt: '2024-01-14T19:30:00Z'
+    },
+    {
+      id: 5, chargerId: 104, connectorId: 1, userId: 204, startedById: 204, endedById: 204,
+      startMeterValue: 500.0, lastMeterValue: 542.3, transactionBillId: 303, status: 'completed',
+      startTime: '2024-01-14T09:15:00Z', endTime: '2024-01-14T11:00:00Z',
+      createdAt: '2024-01-14T09:15:00Z', updatedAt: '2024-01-14T11:00:00Z'
+    },
+    {
+      id: 6, chargerId: 102, connectorId: 1, userId: 203, startedById: 203, endedById: 203,
+      startMeterValue: 800.0, lastMeterValue: 825.5, transactionBillId: 304, status: 'completed',
+      startTime: '2024-01-13T14:30:00Z', endTime: '2024-01-13T15:45:00Z',
+      createdAt: '2024-01-13T14:30:00Z', updatedAt: '2024-01-13T15:45:00Z'
+    },
+    {
+      id: 7, chargerId: 103, connectorId: 1, userId: 202, startedById: 202, endedById: null,
+      startMeterValue: 1500.0, lastMeterValue: 1500.0, transactionBillId: null, status: 'pending',
+      startTime: '2024-01-15T18:00:00Z', endTime: null,
+      createdAt: '2024-01-15T18:00:00Z', updatedAt: '2024-01-15T18:00:00Z'
+    },
+    {
+      id: 8, chargerId: 104, connectorId: 2, userId: 201, startedById: 201, endedById: 201,
+      startMeterValue: 300.0, lastMeterValue: 356.7, transactionBillId: 305, status: 'completed',
+      startTime: '2024-01-12T07:30:00Z', endTime: '2024-01-12T09:45:00Z',
+      createdAt: '2024-01-12T07:30:00Z', updatedAt: '2024-01-12T09:45:00Z'
+    },
+    {
+      id: 9, chargerId: 101, connectorId: 1, userId: 204, startedById: 204, endedById: 204,
+      startMeterValue: 950.0, lastMeterValue: 1012.8, transactionBillId: 306, status: 'completed',
+      startTime: '2024-01-11T13:20:00Z', endTime: '2024-01-11T15:30:00Z',
+      createdAt: '2024-01-11T13:20:00Z', updatedAt: '2024-01-11T15:30:00Z'
+    },
+    {
+      id: 10, chargerId: 102, connectorId: 1, userId: 202, startedById: 202, endedById: 202,
+      startMeterValue: 1800.0, lastMeterValue: 1865.4, transactionBillId: 307, status: 'completed',
+      startTime: '2024-01-10T11:00:00Z', endTime: '2024-01-10T14:15:00Z',
+      createdAt: '2024-01-10T11:00:00Z', updatedAt: '2024-01-10T14:15:00Z'
+    }
+  ];
 
-  const goToFeedbackManagement = () => {
-    window.location.href = 'http://localhost:3000/feedback';
-  };
-
-  // Filter and sort logic
   useEffect(() => {
-    let filtered = transactions.filter(transaction => {
-      const matchesView = selectedView === 'all' || transaction.type === selectedView;
-      const matchesSearch = searchTerm === '' || 
-        transaction.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (transaction.userName && transaction.userName.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (transaction.chargingPointName && transaction.chargingPointName.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (transaction.userEmail && transaction.userEmail.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (transaction.location && transaction.location.toLowerCase().includes(searchTerm.toLowerCase()));
-      const matchesStatus = statusFilter === '' || transaction.status === statusFilter;
-      const matchesType = typeFilter === '' || transaction.transactionType === typeFilter;
+    setTransactions(sampleTransactions);
+    setUsers(sampleUsers);
+    setChargers(sampleChargers);
+    setFilteredTransactions(sampleTransactions);
+  }, []);
+
+  useEffect(() => {
+    let filtered = transactions;
+
+    // Filter by view mode
+    if (viewMode === 'user' && selectedEntity) {
+      filtered = filtered.filter(t => t.userId === selectedEntity.id);
+    } else if (viewMode === 'charger' && selectedEntity) {
+      filtered = filtered.filter(t => t.chargerId === selectedEntity.id);
+    }
+
+    // Apply search and status filters
+    filtered = filtered.filter(transaction => {
+      const matchesSearch = 
+        transaction.id.toString().includes(searchTerm) ||
+        transaction.chargerId.toString().includes(searchTerm) ||
+        transaction.userId.toString().includes(searchTerm) ||
+        transaction.status.toLowerCase().includes(searchTerm.toLowerCase());
       
-      return matchesView && matchesSearch && matchesStatus && matchesType;
+      const matchesStatus = statusFilter === 'all' || transaction.status === statusFilter;
+      
+      return matchesSearch && matchesStatus;
     });
 
-    // Sort transactions
-    filtered.sort((a, b) => {
-      let aVal = a[sortField];
-      let bVal = b[sortField];
-      
-      if (sortField === 'date') {
-        aVal = new Date(aVal);
-        bVal = new Date(bVal);
-      } else if (sortField === 'amount') {
-        aVal = parseFloat(aVal);
-        bVal = parseFloat(bVal);
-      } else if (typeof aVal === 'string') {
-        aVal = aVal.toLowerCase();
-        bVal = bVal.toLowerCase();
-      }
-      
-      if (sortDirection === 'asc') {
-        return aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
-      } else {
-        return aVal > bVal ? -1 : aVal < bVal ? 1 : 0;
-      }
-    });
+    // Sort by creation date (newest first) and limit to 10 for user/charger view
+    filtered = filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    if (viewMode !== 'all') {
+      filtered = filtered.slice(0, 10);
+    }
 
     setFilteredTransactions(filtered);
-    setCurrentPage(1);
-  }, [transactions, selectedView, searchTerm, statusFilter, typeFilter, sortField, sortDirection]);
+  }, [searchTerm, statusFilter, transactions, viewMode, selectedEntity]);
 
-  // Calculate statistics
-  const stats = {
-    total: transactions.length,
-    userTransactions: transactions.filter(t => t.type === 'user').length,
-    cpTransactions: transactions.filter(t => t.type === 'cp').length,
-    totalAmount: transactions.reduce((sum, t) => sum + t.amount, 0),
-    completedTransactions: transactions.filter(t => t.status === 'completed').length,
-    pendingTransactions: transactions.filter(t => t.status === 'pending').length,
-    failedTransactions: transactions.filter(t => t.status === 'failed').length
+  const getUserName = (userId) => {
+    const user = users.find(u => u.id === userId);
+    return user ? user.name : `User ${userId}`;
   };
 
-  // Pagination
-  const totalPages = Math.ceil(filteredTransactions.length / ITEMS_PER_PAGE);
-  const paginatedTransactions = filteredTransactions.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE, 
-    currentPage * ITEMS_PER_PAGE
-  );
-
-  const handleSort = (field) => {
-    if (sortField === field) {
-      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
-    } else {
-      setSortField(field);
-      setSortDirection('asc');
-    }
+  const getChargerName = (chargerId) => {
+    const charger = chargers.find(c => c.id === chargerId);
+    return charger ? charger.name : `Charger ${chargerId}`;
   };
 
-  const SortIcon = ({ field }) => {
-    if (sortField !== field) return <ArrowUpDown className="w-4 h-4 opacity-30" />;
-    return sortDirection === 'asc' ? '↑' : '↓';
+  const getChargerLocation = (chargerId) => {
+    const charger = chargers.find(c => c.id === chargerId);
+    return charger ? charger.location : 'Unknown Location';
   };
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'completed': return 'bg-green-500';
-      case 'pending': return 'bg-yellow-500';
-      case 'failed': return 'bg-red-500';
-      default: return 'bg-gray-500';
-    }
+  const getStatusBadge = (status) => {
+    const statusColors = {
+      active: 'bg-blue-100 text-blue-800 border border-blue-200',
+      completed: 'bg-green-100 text-green-800 border border-green-200',
+      failed: 'bg-red-100 text-red-800 border border-red-200',
+      pending: 'bg-yellow-100 text-yellow-800 border border-yellow-200'
+    };
+    return `px-3 py-1 rounded-full text-xs font-medium ${statusColors[status] || 'bg-gray-100 text-gray-800 border border-gray-200'}`;
   };
 
-  const getStatusIcon = (status) => {
-    switch (status) {
-      case 'completed': return <CheckCircle className="w-4 h-4" />;
-      case 'pending': return <Clock className="w-4 h-4" />;
-      case 'failed': return <XCircle className="w-4 h-4" />;
-      default: return <AlertCircle className="w-4 h-4" />;
-    }
-  };
-
-  const formatAmount = (amount) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD'
-    }).format(amount);
-  };
-
-  const formatDate = (dateString) => {
-    return new Intl.DateTimeFormat('en-US', {
+  const formatDateTime = (dateString) => {
+    if (!dateString) return 'N/A';
+    return new Date(dateString).toLocaleString('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
       minute: '2-digit'
-    }).format(new Date(dateString));
+    });
   };
 
-  const handleViewDetails = (transaction) => {
+  const formatDuration = (startTime, endTime) => {
+    if (!endTime) return 'Ongoing';
+    const start = new Date(startTime);
+    const end = new Date(endTime);
+    const diff = end - start;
+    const hours = Math.floor(diff / (1000 * 60 * 60));
+    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+    return `${hours}h ${minutes}m`;
+  };
+
+  const calculateEnergyUsed = (start, last) => {
+    return (last - start).toFixed(2);
+  };
+
+  const calculateCost = (energyUsed) => {
+    return (energyUsed * 0.25).toFixed(2); // $0.25 per kWh
+  };
+
+  const switchView = (mode, entity = null) => {
+    setViewMode(mode);
+    setSelectedEntity(entity);
+    setSearchTerm('');
+    setStatusFilter('all');
+  };
+
+  const openModal = (type, transaction = null) => {
+    setModalType(type);
     setSelectedTransaction(transaction);
     setShowModal(true);
   };
 
-  const handleExport = () => {
-    showToast('Export functionality will be implemented soon', 'info');
+  const closeModal = () => {
+    setShowModal(false);
+    setSelectedTransaction(null);
   };
 
-  const handleDownloadReceipt = (transactionId) => {
-    showToast(`Receipt for ${transactionId} downloaded successfully`, 'success');
+  const TransactionModal = () => {
+    if (!showModal || !selectedTransaction) return null;
+
+    const energyUsed = calculateEnergyUsed(selectedTransaction.startMeterValue, selectedTransaction.lastMeterValue);
+    const estimatedCost = calculateCost(energyUsed);
+
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="bg-white rounded-xl p-6 w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl">
+          <div className="flex justify-between items-center mb-6">
+            <h2 className="text-2xl font-bold text-gray-900">Transaction Details</h2>
+            <button onClick={closeModal} className="text-gray-400 hover:text-gray-600 text-2xl">×</button>
+          </div>
+          
+          {/* Transaction Status Header */}
+          <div className="bg-gray-50 rounded-lg p-4 mb-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-semibold text-gray-900">Transaction #{selectedTransaction.id}</h3>
+                <p className="text-gray-600">{formatDateTime(selectedTransaction.startTime)}</p>
+              </div>
+              <span className={getStatusBadge(selectedTransaction.status)}>
+                {selectedTransaction.status.toUpperCase()}
+              </span>
+            </div>
+          </div>
+
+          {/* Main Info Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+            {/* User Information */}
+            <div className="bg-blue-50 rounded-lg p-4">
+              <h4 className="font-semibold text-blue-900 mb-3 flex items-center">
+                <User className="h-5 w-5 mr-2" />
+                User Information
+              </h4>
+              <div className="space-y-2">
+                <div>
+                  <span className="text-sm text-blue-600">Name:</span>
+                  <p className="font-medium text-blue-900">{getUserName(selectedTransaction.userId)}</p>
+                </div>
+                <div>
+                  <span className="text-sm text-blue-600">User ID:</span>
+                  <p className="font-medium text-blue-900">{selectedTransaction.userId}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Charger Information */}
+            <div className="bg-green-50 rounded-lg p-4">
+              <h4 className="font-semibold text-green-900 mb-3 flex items-center">
+                <Zap className="h-5 w-5 mr-2" />
+                Charger Information
+              </h4>
+              <div className="space-y-2">
+                <div>
+                  <span className="text-sm text-green-600">Station:</span>
+                  <p className="font-medium text-green-900">{getChargerName(selectedTransaction.chargerId)}</p>
+                </div>
+                <div>
+                  <span className="text-sm text-green-600">Location:</span>
+                  <p className="font-medium text-green-900">{getChargerLocation(selectedTransaction.chargerId)}</p>
+                </div>
+                <div>
+                  <span className="text-sm text-green-600">Connector:</span>
+                  <p className="font-medium text-green-900">#{selectedTransaction.connectorId}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Energy & Time Information */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <div className="bg-purple-50 rounded-lg p-4 text-center">
+              <Battery className="h-8 w-8 text-purple-600 mx-auto mb-2" />
+              <div className="text-2xl font-bold text-purple-900">{energyUsed}</div>
+              <div className="text-sm text-purple-600">kWh Used</div>
+            </div>
+            <div className="bg-orange-50 rounded-lg p-4 text-center">
+              <Clock className="h-8 w-8 text-orange-600 mx-auto mb-2" />
+              <div className="text-2xl font-bold text-orange-900">
+                {formatDuration(selectedTransaction.startTime, selectedTransaction.endTime)}
+              </div>
+              <div className="text-sm text-orange-600">Duration</div>
+            </div>
+            <div className="bg-indigo-50 rounded-lg p-4 text-center">
+              <DollarSign className="h-8 w-8 text-indigo-600 mx-auto mb-2" />
+              <div className="text-2xl font-bold text-indigo-900">${estimatedCost}</div>
+              <div className="text-sm text-indigo-600">Estimated Cost</div>
+            </div>
+          </div>
+
+          {/* Detailed Information */}
+          <div className="bg-gray-50 rounded-lg p-4">
+            <h4 className="font-semibold text-gray-900 mb-4">Technical Details</h4>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+              <div>
+                <span className="text-gray-600">Start Meter:</span>
+                <p className="font-medium">{selectedTransaction.startMeterValue} kWh</p>
+              </div>
+              <div>
+                <span className="text-gray-600">Current/End Meter:</span>
+                <p className="font-medium">{selectedTransaction.lastMeterValue} kWh</p>
+              </div>
+              <div>
+                <span className="text-gray-600">Started By:</span>
+                <p className="font-medium">User {selectedTransaction.startedById}</p>
+              </div>
+              <div>
+                <span className="text-gray-600">Ended By:</span>
+                <p className="font-medium">{selectedTransaction.endedById ? `User ${selectedTransaction.endedById}` : 'N/A'}</p>
+              </div>
+              <div>
+                <span className="text-gray-600">Start Time:</span>
+                <p className="font-medium">{formatDateTime(selectedTransaction.startTime)}</p>
+              </div>
+              <div>
+                <span className="text-gray-600">End Time:</span>
+                <p className="font-medium">{formatDateTime(selectedTransaction.endTime)}</p>
+              </div>
+              <div>
+                <span className="text-gray-600">Bill ID:</span>
+                <p className="font-medium">{selectedTransaction.transactionBillId || 'N/A'}</p>
+              </div>
+              <div>
+                <span className="text-gray-600">Updated:</span>
+                <p className="font-medium">{formatDateTime(selectedTransaction.updatedAt)}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end space-x-3 mt-6">
+            <button
+              onClick={closeModal}
+              className="px-6 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors"
+            >
+              Close
+            </button>
+            <button className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+              Edit Transaction
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const ViewSelector = () => (
+    <div className="bg-white rounded-lg shadow-sm border p-4 mb-6">
+      <div className="flex flex-wrap items-center gap-4">
+        <h3 className="font-semibold text-gray-900">View Mode:</h3>
+        <div className="flex space-x-2">
+          <button
+            onClick={() => switchView('all')}
+            className={`px-4 py-2 rounded-lg transition-colors ${
+              viewMode === 'all' 
+                ? 'bg-blue-600 text-white' 
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+            }`}
+          >
+            All Transactions
+          </button>
+          <button
+            onClick={() => switchView('user')}
+            className={`px-4 py-2 rounded-lg transition-colors ${
+              viewMode === 'user' 
+                ? 'bg-blue-600 text-white' 
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+            }`}
+          >
+            By User
+          </button>
+          <button
+            onClick={() => switchView('charger')}
+            className={`px-4 py-2 rounded-lg transition-colors ${
+              viewMode === 'charger' 
+                ? 'bg-blue-600 text-white' 
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+            }`}
+          >
+            By Charger
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const EntitySelector = () => {
+    if (viewMode === 'all') return null;
+
+    const entities = viewMode === 'user' ? users : chargers;
+    const entityType = viewMode === 'user' ? 'User' : 'Charger';
+
+    return (
+      <div className="bg-white rounded-lg shadow-sm border p-4 mb-6">
+        <h3 className="font-semibold text-gray-900 mb-4">Select {entityType}:</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {entities.map((entity) => (
+            <div
+              key={entity.id}
+              onClick={() => switchView(viewMode, entity)}
+              className={`p-4 rounded-lg cursor-pointer transition-all ${
+                selectedEntity?.id === entity.id
+                  ? 'bg-blue-50 border-2 border-blue-200 shadow-md'
+                  : 'bg-gray-50 border border-gray-200 hover:bg-gray-100'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="font-medium text-gray-900">
+                    {viewMode === 'user' ? entity.name : entity.name}
+                  </h4>
+                  <p className="text-sm text-gray-600">
+                    {viewMode === 'user' 
+                      ? entity.email 
+                      : entity.location
+                    }
+                  </p>
+                  <div className="mt-2 text-xs text-gray-500">
+                    {viewMode === 'user' 
+                      ? `${entity.totalSessions} sessions • ${entity.totalEnergy} kWh`
+                      : `${entity.totalSessions} sessions • ${entity.connectors} connectors`
+                    }
+                  </div>
+                </div>
+                <ChevronRight className="h-5 w-5 text-gray-400" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      {/* Toast notifications */}
-      <div className="fixed top-4 right-4 z-50 space-y-2">
-        {toasts.map(toast => (
-          <div 
-            key={toast.id} 
-            className={`px-4 py-3 rounded shadow-lg text-white font-medium transition 
-              ${toast.type === 'success' ? 'bg-green-600' : toast.type === 'error' ? 'bg-red-600' : 'bg-blue-600'}`}
-          >
-            {toast.message}
-          </div>
-        ))}
-      </div>
-
+    <div className="p-6 bg-gray-50 min-h-screen">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="mb-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">Transaction Management</h1>
-            <p className="text-gray-600">Monitor and manage all user and charging point transactions</p>
-          </div>
-          <div className="flex gap-2">
-            <button
-              onClick={handleExport}
-              className="flex items-center px-6 py-2 bg-green-600 text-white rounded-lg shadow hover:bg-green-700 transition"
-            >
-              <Download className="w-4 h-4 mr-2" />
-              Export Data
-            </button>
-            <button
-              onClick={goToUserManagement}
-              className="flex items-center px-6 py-2 bg-blue-600 text-white rounded-lg shadow hover:bg-blue-700 transition"
-            >
-              <User className="w-4 h-4 mr-2" />
-              User Management
-            </button>
-            <button
-              onClick={goToChargerManagement}
-              className="flex items-center px-6 py-2 bg-purple-600 text-white rounded-lg shadow hover:bg-purple-700 transition"
-            >
-              <span className="mr-2">⚡</span>
-              Charger Management
-            </button>
-            <button
-              onClick={goToFeedbackManagement}
-              className="flex items-center px-6 py-2 bg-orange-600 text-white rounded-lg shadow hover:bg-orange-700 transition"
-            >
-              <MessageSquare className="w-4 h-4 mr-2" />
-              Feedback
-            </button>
-          </div>
-        </div>
-
-        {/* View Toggle - Segmented Control */}
         <div className="mb-6">
-          <div className="flex bg-gray-100 p-1 rounded-lg w-fit">
-            <button
-              onClick={() => setSelectedView('all')}
-              className={`px-6 py-2 rounded-md font-medium transition ${
-                selectedView === 'all' 
-                  ? 'bg-white text-blue-600 shadow-sm' 
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              All Transactions
-            </button>
-            <button
-              onClick={() => setSelectedView('user')}
-              className={`px-6 py-2 rounded-md font-medium transition flex items-center gap-2 ${
-                selectedView === 'user' 
-                  ? 'bg-white text-blue-600 shadow-sm' 
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              <User className="w-4 h-4" />
-              User Transactions
-            </button>
-            <button
-              onClick={() => setSelectedView('cp')}
-              className={`px-6 py-2 rounded-md font-medium transition flex items-center gap-2 ${
-                selectedView === 'cp' 
-                  ? 'bg-white text-blue-600 shadow-sm' 
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              <Zap className="w-4 h-4" />
-              Charging Point Transactions
-            </button>
-          </div>
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">Transaction Management</h1>
+          <p className="text-gray-600">Monitor and manage EV charging transactions</p>
         </div>
 
-        {/* Statistics Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <div className="bg-gradient-to-br from-blue-500 to-blue-600 p-6 rounded-lg text-white shadow-lg">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-blue-100 text-sm font-medium">Total Transactions</p>
-                <p className="text-3xl font-bold">{stats.total}</p>
+        {/* Stats Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+          <div className="bg-white p-6 rounded-xl shadow-sm border">
+            <div className="flex items-center">
+              <div className="p-3 bg-blue-100 rounded-lg">
+                <Zap className="h-6 w-6 text-blue-600" />
               </div>
-              <FileText className="w-8 h-8 text-blue-200" />
+              <div className="ml-4">
+                <p className="text-sm font-medium text-gray-600">Total Transactions</p>
+                <p className="text-2xl font-bold text-gray-900">{transactions.length}</p>
+              </div>
             </div>
           </div>
-
-          <div className="bg-gradient-to-br from-green-500 to-green-600 p-6 rounded-lg text-white shadow-lg">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-green-100 text-sm font-medium">Total Revenue</p>
-                <p className="text-3xl font-bold">{formatAmount(stats.totalAmount)}</p>
+          <div className="bg-white p-6 rounded-xl shadow-sm border">
+            <div className="flex items-center">
+              <div className="p-3 bg-green-100 rounded-lg">
+                <Clock className="h-6 w-6 text-green-600" />
               </div>
-              <DollarSign className="w-8 h-8 text-green-200" />
+              <div className="ml-4">
+                <p className="text-sm font-medium text-gray-600">Active Sessions</p>
+                <p className="text-2xl font-bold text-gray-900">
+                  {transactions.filter(t => t.status === 'active').length}
+                </p>
+              </div>
             </div>
           </div>
-
-          <div className="bg-gradient-to-br from-purple-500 to-purple-600 p-6 rounded-lg text-white shadow-lg">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-purple-100 text-sm font-medium">User Transactions</p>
-                <p className="text-3xl font-bold">{stats.userTransactions}</p>
+          <div className="bg-white p-6 rounded-xl shadow-sm border">
+            <div className="flex items-center">
+              <div className="p-3 bg-purple-100 rounded-lg">
+                <Battery className="h-6 w-6 text-purple-600" />
               </div>
-              <User className="w-8 h-8 text-purple-200" />
+              <div className="ml-4">
+                <p className="text-sm font-medium text-gray-600">Total Energy</p>
+                <p className="text-2xl font-bold text-gray-900">
+                  {transactions.reduce((sum, t) => sum + (t.lastMeterValue - t.startMeterValue), 0).toFixed(1)} kWh
+                </p>
+              </div>
             </div>
           </div>
-
-          <div className="bg-gradient-to-br from-orange-500 to-orange-600 p-6 rounded-lg text-white shadow-lg">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-orange-100 text-sm font-medium">Charging Point Transactions</p>
-                <p className="text-3xl font-bold">{stats.cpTransactions}</p>
+          <div className="bg-white p-6 rounded-xl shadow-sm border">
+            <div className="flex items-center">
+              <div className="p-3 bg-red-100 rounded-lg">
+                <User className="h-6 w-6 text-red-600" />
               </div>
-              <Zap className="w-8 h-8 text-orange-200" />
+              <div className="ml-4">
+                <p className="text-sm font-medium text-gray-600">Failed Sessions</p>
+                <p className="text-2xl font-bold text-gray-900">
+                  {transactions.filter(t => t.status === 'failed').length}
+                </p>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Filters and Search */}
-        <div className="bg-white p-6 rounded-lg shadow mb-6">
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="flex items-center border rounded-lg px-3 py-2 bg-gray-50 min-w-64">
-              <Search className="w-4 h-4 text-gray-400 mr-2" />
-              <input
-                type="text"
-                placeholder="Search transactions..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="outline-none border-none bg-transparent text-gray-800 flex-1"
-              />
+        {/* View Mode Selector */}
+        <ViewSelector />
+
+        {/* Entity Selector */}
+        <EntitySelector />
+
+        {/* Current View Header */}
+        {selectedEntity && (
+          <div className="bg-white rounded-lg shadow-sm border p-4 mb-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-semibold text-gray-900">
+                  Last 10 Transactions - {viewMode === 'user' ? selectedEntity.name : selectedEntity.name}
+                </h2>
+                <p className="text-gray-600">
+                  {viewMode === 'user' 
+                    ? `${selectedEntity.email} • ${selectedEntity.totalSessions} total sessions`
+                    : `${selectedEntity.location} • ${selectedEntity.totalSessions} total sessions`
+                  }
+                </p>
+              </div>
+              <button
+                onClick={() => switchView('all')}
+                className="text-blue-600 hover:text-blue-800 font-medium"
+              >
+                View All Transactions
+              </button>
             </div>
+          </div>
+        )}
 
-            <select 
-              value={statusFilter} 
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="border rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-blue-400"
-            >
-              <option value="">All Status</option>
-              <option value="completed">Completed</option>
-              <option value="pending">Pending</option>
-              <option value="failed">Failed</option>
-            </select>
-
-            <select 
-              value={typeFilter} 
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="border rounded-lg px-3 py-2 bg-white focus:ring-2 focus:ring-blue-400"
-            >
-              <option value="">All Types</option>
-              <option value="charging">Charging</option>
-              <option value="maintenance">Maintenance</option>
-              <option value="installation">Installation</option>
-              <option value="upgrade">Upgrade</option>
-            </select>
-
-            <div className="flex items-center gap-2 ml-auto">
-              <span className="text-sm text-gray-600">
-                {filteredTransactions.length} of {stats.total} transactions
-              </span>
+        {/* Controls */}
+        <div className="bg-white rounded-lg shadow-sm border p-4 mb-6">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between space-y-4 md:space-y-0">
+            <div className="flex flex-col md:flex-row space-y-2 md:space-y-0 md:space-x-4">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                <input
+                  type="text"
+                  placeholder="Search transactions..."
+                  className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+              </div>
+              <div className="relative">
+                <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                <select
+                  className="pl-10 pr-8 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="all">All Status</option>
+                  <option value="active">Active</option>
+                  <option value="completed">Completed</option>
+                  <option value="failed">Failed</option>
+                  <option value="pending">Pending</option>
+                </select>
+              </div>
             </div>
+            <button
+              onClick={() => openModal('create')}
+              className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              New Transaction
+            </button>
           </div>
         </div>
 
         {/* Transactions Table */}
-        <div className="bg-white rounded-lg shadow overflow-hidden">
+        <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50">
                 <tr>
-                  <th className="px-6 py-3 text-left">
-                    <button 
-                      onClick={() => handleSort('id')} 
-                      className="flex items-center gap-1 text-xs font-medium text-gray-500 uppercase tracking-wider hover:text-gray-700"
-                    >
-                      ID <SortIcon field="id" />
-                    </button>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Transaction
                   </th>
-                  <th className="px-6 py-3 text-left">
-                    <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">Type</span>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    User
                   </th>
-                  <th className="px-6 py-3 text-left">
-                    <button 
-                      onClick={() => handleSort('date')} 
-                      className="flex items-center gap-1 text-xs font-medium text-gray-500 uppercase tracking-wider hover:text-gray-700"
-                    >
-                      Date <SortIcon field="date" />
-                    </button>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Charger & Location
                   </th>
-                  <th className="px-6 py-3 text-left">
-                    <button 
-                      onClick={() => handleSort('amount')} 
-                      className="flex items-center gap-1 text-xs font-medium text-gray-500 uppercase tracking-wider hover:text-gray-700"
-                    >
-                      Amount <SortIcon field="amount" />
-                    </button>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Energy & Cost
                   </th>
-                  <th className="px-6 py-3 text-left">
-                    <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">Customer/Charging Point</span>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Duration
                   </th>
-                  <th className="px-6 py-3 text-left">
-                    <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">Status</span>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Status
                   </th>
-                  <th className="px-6 py-3 text-left">
-                    <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</span>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Actions
                   </th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {paginatedTransactions.length === 0 ? (
-                  <tr>
-                    <td colSpan="7" className="px-6 py-8 text-center text-gray-400 text-lg">
-                      No transactions found.
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedTransactions.map((transaction) => (
-                    <tr key={transaction.id} className="hover:bg-gray-50">
+                {filteredTransactions.map((transaction) => {
+                  const energyUsed = calculateEnergyUsed(transaction.startMeterValue, transaction.lastMeterValue);
+                  const estimatedCost = calculateCost(energyUsed);
+                  
+                  return (
+                    <tr key={transaction.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="text-sm font-medium text-gray-900">{transaction.id}</span>
+                        <div className="flex items-center">
+                          <div className="text-sm font-medium text-gray-900">#{transaction.id}</div>
+                        </div>
+                        <div className="text-sm text-gray-500">
+                          {formatDateTime(transaction.startTime)}
+                        </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center">
-                          {transaction.type === 'user' ? (
-                            <div className="flex items-center">
-                              <User className="w-4 h-4 text-blue-600 mr-2" />
-                              <span className="text-sm text-blue-600 font-medium">User</span>
+                          <div className="h-8 w-8 bg-blue-100 rounded-full flex items-center justify-center">
+                            <User className="h-4 w-4 text-blue-600" />
+                          </div>
+                          <div className="ml-3">
+                            <div className="text-sm font-medium text-gray-900">
+                              {getUserName(transaction.userId)}
                             </div>
-                          ) : (
-                            <div className="flex items-center">
-                              <Zap className="w-4 h-4 text-orange-600 mr-2" />
-                              <span className="text-sm text-orange-600 font-medium">Charging Point</span>
-                            </div>
-                          )}
+                            <div className="text-sm text-gray-500">ID: {transaction.userId}</div>
+                          </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                        {formatDate(transaction.date)}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="text-sm font-semibold text-gray-900">
-                          {formatAmount(transaction.amount)}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm text-gray-900">
-                          {transaction.type === 'user' ? transaction.userName : transaction.chargingPointName}
+                      <td className="px-6 py-4">
+                        <div className="text-sm font-medium text-gray-900">
+                          {getChargerName(transaction.chargerId)}
                         </div>
-                        <div className="text-sm text-gray-500">
-                          {transaction.type === 'user' ? transaction.userEmail : transaction.location}
+                        <div className="text-sm text-gray-500 flex items-center">
+                          <MapPin className="h-3 w-3 mr-1" />
+                          {getChargerLocation(transaction.chargerId)}
+                        </div>
+                        <div className="text-xs text-gray-400">
+                          Connector #{transaction.connectorId}
                         </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium text-white ${getStatusColor(transaction.status)}`}>
-                          {getStatusIcon(transaction.status)}
-                          <span className="ml-1 capitalize">{transaction.status}</span>
+                        <div className="text-sm font-medium text-gray-900">
+                          {energyUsed} kWh
+                        </div>
+                        <div className="text-sm text-green-600 font-medium">
+                          ${estimatedCost}
+                        </div>
+                        <div className="text-xs text-gray-500">
+                          {transaction.startMeterValue} → {transaction.lastMeterValue}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm text-gray-900 font-medium">
+                          {formatDuration(transaction.startTime, transaction.endTime)}
+                        </div>
+                        {transaction.endTime && (
+                          <div className="text-xs text-gray-500">
+                            Ended: {formatDateTime(transaction.endTime)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span className={getStatusBadge(transaction.status)}>
+                          {transaction.status.toUpperCase()}
                         </span>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                        <div className="flex items-center gap-2">
+                        <div className="flex space-x-2">
                           <button
-                            onClick={() => handleViewDetails(transaction)}
-                            className="text-blue-600 hover:text-blue-900 p-1 rounded hover:bg-blue-50"
+                            onClick={() => openModal('view', transaction)}
+                            className="text-blue-600 hover:text-blue-900 p-1 hover:bg-blue-50 rounded transition-colors"
                             title="View Details"
                           >
-                            <Eye className="w-4 h-4" />
+                            <Eye className="h-4 w-4" />
                           </button>
                           <button
-                            onClick={() => handleDownloadReceipt(transaction.id)}
-                            className="text-green-600 hover:text-green-900 p-1 rounded hover:bg-green-50"
-                            title="Download Receipt"
+                            onClick={() => openModal('edit', transaction)}
+                            className="text-green-600 hover:text-green-900 p-1 hover:bg-green-50 rounded transition-colors"
+                            title="Edit Transaction"
                           >
-                            <Download className="w-4 h-4" />
+                            <Edit className="h-4 w-4" />
+                          </button>
+                          <button 
+                            className="text-red-600 hover:text-red-900 p-1 hover:bg-red-50 rounded transition-colors"
+                            title="Delete Transaction"
+                          >
+                            <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
                       </td>
                     </tr>
-                  ))
-                )}
+                  );
+                })}
               </tbody>
             </table>
           </div>
-
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="bg-white px-4 py-3 flex items-center justify-between border-t border-gray-200 sm:px-6">
-              <div className="flex-1 flex justify-between sm:hidden">
-                <button
-                  onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                  disabled={currentPage === 1}
-                  className="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50"
-                >
-                  Previous
-                </button>
-                <button
-                  onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
-                  disabled={currentPage === totalPages}
-                  className="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </div>
-              <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm text-gray-700">
-                    Showing{' '}
-                    <span className="font-medium">{(currentPage - 1) * ITEMS_PER_PAGE + 1}</span>
-                    {' '}to{' '}
-                    <span className="font-medium">
-                      {Math.min(currentPage * ITEMS_PER_PAGE, filteredTransactions.length)}
-                    </span>
-                    {' '}of{' '}
-                    <span className="font-medium">{filteredTransactions.length}</span>
-                    {' '}results
-                  </p>
-                </div>
-                <div>
-                  <nav className="relative z-0 inline-flex rounded-md shadow-sm -space-x-px">
-                    <button
-                      onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                      disabled={currentPage === 1}
-                      className="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50"
-                    >
-                      Previous
-                    </button>
-                    {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                      let pageNum;
-                      if (totalPages <= 5) {
-                        pageNum = i + 1;
-                      } else if (currentPage <= 3) {
-                        pageNum = i + 1;
-                      } else if (currentPage >= totalPages - 2) {
-                        pageNum = totalPages - 4 + i;
-                      } else {
-                        pageNum = currentPage - 2 + i;
-                      }
-                      
-                      return (
-                        <button
-                          key={pageNum}
-                          onClick={() => setCurrentPage(pageNum)}
-                          className={`relative inline-flex items-center px-4 py-2 border text-sm font-medium ${
-                            currentPage === pageNum
-                              ? 'z-10 bg-blue-50 border-blue-500 text-blue-600'
-                              : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50'
-                          }`}
-                        >
-                          {pageNum}
-                        </button>
-                      );
-                    })}
-                    <button
-                      onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
-                      disabled={currentPage === totalPages}
-                      className="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50"
-                    >
-                      Next
-                    </button>
-                  </nav>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
-        {/* Transaction Details Modal */}
-        {showModal && selectedTransaction && (
-          <TransactionModal 
-            transaction={selectedTransaction} 
-            onClose={() => {
-              setShowModal(false);
-              setSelectedTransaction(null);
-            }}
-          />
+        {/* No Results Message */}
+        {filteredTransactions.length === 0 && (
+          <div className="bg-white rounded-lg shadow-sm border">
+            <div className="text-center py-12">
+              <div className="h-24 w-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Search className="h-12 w-12 text-gray-400" />
+              </div>
+              <div className="text-gray-500 text-lg font-medium">No transactions found</div>
+              <div className="text-gray-400 text-sm mt-2">
+                {viewMode !== 'all' && selectedEntity 
+                  ? `No transactions found for ${viewMode === 'user' ? selectedEntity.name : selectedEntity.name}`
+                  : 'Try adjusting your search or filter criteria'
+                }
+              </div>
+              {viewMode !== 'all' && (
+                <button
+                  onClick={() => switchView('all')}
+                  className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                  View All Transactions
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Results Summary */}
+        {filteredTransactions.length > 0 && (
+          <div className="mt-4 text-center text-gray-600">
+            {viewMode !== 'all' && selectedEntity ? (
+              <p>
+                Showing last {filteredTransactions.length} transactions for {' '}
+                <span className="font-medium">
+                  {viewMode === 'user' ? selectedEntity.name : selectedEntity.name}
+                </span>
+                {filteredTransactions.length === 10 && ' (limited to 10 most recent)'}
+              </p>
+            ) : (
+              <p>
+                Showing {filteredTransactions.length} of {transactions.length} total transactions
+              </p>
+            )}
+          </div>
         )}
       </div>
+
+      <TransactionModal />
     </div>
   );
 };
 
-const TransactionModal = ({ transaction, onClose }) => {
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-        <div className="p-6">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-2xl font-bold text-gray-900">Transaction Details</h2>
-            <button 
-              onClick={onClose}
-              className="text-gray-400 hover:text-gray-600 text-2xl font-bold"
-            >
-              ×
-            </button>
-          </div>
-
-          <div className="space-y-6">
-            {/* Header Info */}
-            <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-              <div className="flex items-center gap-3">
-                {transaction.type === 'user' ? (
-                  <User className="w-8 h-8 text-blue-600" />
-                ) : (
-                  <Zap className="w-8 h-8 text-orange-600" />
-                )}
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900">{transaction.id}</h3>
-                  <p className="text-sm text-gray-600 capitalize">
-                    {transaction.type === 'user' ? 'User' : 'Charging Point'} Transaction
-                  </p>
-                </div>
-              </div>
-              <div className="text-right">
-                <div className="text-2xl font-bold text-gray-900">
-                  {new Intl.NumberFormat('en-US', {
-                    style: 'currency',
-                    currency: 'USD'
-                  }).format(transaction.amount)}
-                </div>
-                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium text-white ${
-                  transaction.status === 'completed' ? 'bg-green-500' : 
-                  transaction.status === 'pending' ? 'bg-yellow-500' : 'bg-red-500'
-                }`}>
-                  {transaction.status === 'completed' && <CheckCircle className="w-3 h-3 mr-1" />}
-                  {transaction.status === 'pending' && <Clock className="w-3 h-3 mr-1" />}
-                  {transaction.status === 'failed' && <XCircle className="w-3 h-3 mr-1" />}
-                  {transaction.status.charAt(0).toUpperCase() + transaction.status.slice(1)}
-                </span>
-              </div>
-            </div>
-
-            {/* Transaction Details Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Basic Information */}
-              <div className="space-y-4">
-                <h4 className="text-lg font-semibold text-gray-900 border-b pb-2">Basic Information</h4>
-                
-                <div className="space-y-3">
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Transaction ID:</span>
-                    <span className="font-medium">{transaction.id}</span>
-                  </div>
-                  
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Date & Time:</span>
-                    <span className="font-medium">
-                      {new Intl.DateTimeFormat('en-US', {
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        second: '2-digit'
-                      }).format(new Date(transaction.date))}
-                    </span>
-                  </div>
-                  
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Transaction Type:</span>
-                    <span className="font-medium capitalize">{transaction.transactionType}</span>
-                  </div>
-                  
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Amount:</span>
-                    <span className="font-bold text-lg text-green-600">
-                      {new Intl.NumberFormat('en-US', {
-                        style: 'currency',
-                        currency: 'USD'
-                      }).format(transaction.amount)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Customer/Charging Point Information */}
-              <div className="space-y-4">
-                <h4 className="text-lg font-semibold text-gray-900 border-b pb-2">
-                  {transaction.type === 'user' ? 'Customer Information' : 'Charging Point Information'}
-                </h4>
-                
-                <div className="space-y-3">
-                  {transaction.type === 'user' ? (
-                    <>
-                      <div className="flex justify-between">
-                        <span className="text-gray-600">Customer Name:</span>
-                        <span className="font-medium">{transaction.userName}</span>
-                      </div>
-                      
-                      <div className="flex justify-between">
-                        <span className="text-gray-600">Email:</span>
-                        <span className="font-medium">{transaction.userEmail}</span>
-                      </div>
-                      
-                      {transaction.chargingStation && (
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Charging Station:</span>
-                          <span className="font-medium">{transaction.chargingStation}</span>
-                        </div>
-                      )}
-                      
-                      {transaction.duration && (
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Duration:</span>
-                          <span className="font-medium">{transaction.duration}</span>
-                        </div>
-                      )}
-                      
-                      {transaction.energyConsumed && (
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Energy Consumed:</span>
-                          <span className="font-medium">{transaction.energyConsumed}</span>
-                        </div>
-                      )}
-
-                      {transaction.sessionId && (
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Session ID:</span>
-                          <span className="font-medium">{transaction.sessionId}</span>
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex justify-between">
-                        <span className="text-gray-600">Charging Point ID:</span>
-                        <span className="font-medium">{transaction.chargingPointId}</span>
-                      </div>
-                      
-                      <div className="flex justify-between">
-                        <span className="text-gray-600">Charging Point Name:</span>
-                        <span className="font-medium">{transaction.chargingPointName}</span>
-                      </div>
-                      
-                      <div className="flex justify-between">
-                        <span className="text-gray-600">Location:</span>
-                        <span className="font-medium">{transaction.location}</span>
-                      </div>
-
-                      <div className="flex justify-between">
-                        <span className="text-gray-600">Description:</span>
-                        <span className="font-medium">{transaction.description}</span>
-                      </div>
-                      
-                      {transaction.technician && (
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Technician:</span>
-                          <span className="font-medium">{transaction.technician}</span>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Additional Details */}
-            {transaction.type === 'user' && transaction.transactionType === 'charging' && (
-              <div className="p-4 bg-blue-50 rounded-lg">
-                <h5 className="font-semibold text-blue-900 mb-2">Charging Session Details</h5>
-                <div className="grid grid-cols-3 gap-4 text-sm">
-                  <div className="text-center">
-                    <div className="font-bold text-blue-700">{transaction.energyConsumed}</div>
-                    <div className="text-blue-600">Energy Used</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="font-bold text-blue-700">{transaction.duration}</div>
-                    <div className="text-blue-600">Session Time</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="font-bold text-blue-700">
-                      ${(transaction.amount / parseFloat(transaction.energyConsumed)).toFixed(2)}/kWh
-                    </div>
-                    <div className="text-blue-600">Rate</div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {transaction.type === 'cp' && (
-              <div className="p-4 bg-orange-50 rounded-lg">
-                <h5 className="font-semibold text-orange-900 mb-2">Charging Point Operation</h5>
-                <div className="grid grid-cols-2 gap-4 text-sm">
-                  <div>
-                    <div className="font-bold text-orange-700">{transaction.transactionType.charAt(0).toUpperCase() + transaction.transactionType.slice(1)}</div>
-                    <div className="text-orange-600">Service Type</div>
-                  </div>
-                  <div>
-                    <div className="font-bold text-orange-700">{transaction.technician || 'System'}</div>
-                    <div className="text-orange-600">Performed By</div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Action Buttons */}
-            <div className="flex justify-center gap-4 pt-6 border-t">
-              <button
-                onClick={() => {
-                  // Handle download receipt
-                  console.log('Download receipt for:', transaction.id);
-                }}
-                className="flex items-center px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition"
-              >
-                <Download className="w-4 h-4 mr-2" />
-                Download Receipt
-              </button>
-              
-              <button
-                onClick={onClose}
-                className="px-6 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-export default TransactionsPage;
+export default TransactionManagement;

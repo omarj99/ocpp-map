@@ -35,4 +35,5 @@ func main() {
 	if err := r.Run(":8081"); err != nil {
 		log.Fatalf("❌ Could not start server: %v", err)
 	}
+
 }

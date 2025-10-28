@@ -94,7 +94,7 @@ const DashboardComponent = () => {
   };
 
   // API endpoints
-  const API_URL = 'http://localhost:8080/api/users';
+  const API_URL = process.env.USER_API_URL;
 
   // Extended mock data for charts and KPIs
   const mockChargerStats = {

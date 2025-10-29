@@ -1,10 +1,11 @@
 package controller
 
 import (
-	"gocrud/db"
-	"gocrud/models"
 	"net/http"
 	"strconv"
+
+	"gocrud/db"
+	"gocrud/models"
 
 	"github.com/gin-gonic/gin"
 )
@@ -124,4 +125,49 @@ func DeleteCP(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "CP deleted successfully"})
+}
+
+// Charger model example
+type Charger struct {
+	ID        int     `json:"id"`
+	Name      string  `json:"name"`
+	Address   string  `json:"address"`
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	Status    string  `json:"status"`
+}
+
+func GetAllChargers(c *gin.Context) {
+	var chargers []models.CP
+
+	// Fetch chargers from the database
+	err := db.DB.NewSelect().Model(&chargers).Scan(c)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Add Status field to response
+	type ChargerResponse struct {
+		ID        int     `json:"id"`
+		Name      string  `json:"name"`
+		Address   string  `json:"address"`
+		Latitude  float64 `json:"latitude"`
+		Longitude float64 `json:"longitude"`
+		Status    string  `json:"status"`
+	}
+
+	var result []ChargerResponse
+	for _, cp := range chargers {
+		result = append(result, ChargerResponse{
+			ID:        int(cp.ID),
+			Name:      cp.Name,
+			Address:   cp.Address,
+			Latitude:  cp.Latitude,
+			Longitude: cp.Longitude,
+			Status:    cp.Status, // Make sure your CP model has a Status field
+		})
+	}
+
+	c.JSON(http.StatusOK, result)
 }

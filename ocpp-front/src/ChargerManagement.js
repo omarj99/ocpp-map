@@ -149,7 +149,7 @@ const EVChargingManagement = ({ onLogout }) => {
   const openEditModal = (point) => {
     setForm({ ...point });
     setModalMode('edit');
-    setShowAddModal(true);
+    setShowAddModal(true); // Only open the edit modal, not the location modal
   };
   const closeModal = () => setShowAddModal(false);
 
@@ -170,17 +170,43 @@ const EVChargingManagement = ({ onLogout }) => {
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
-    // Save form data temporarily and show map modal
-    setTempChargerData({
-      ...form,
-      ratings: Number(form.ratings),
-      sessions: Number(form.sessions)
-    });
-    setShowLocationModal(true);
-    setShowAddModal(false);
+    if (modalMode === 'add') {
+      // Only show location modal when adding
+      setTempChargerData({
+        ...form,
+        ratings: Number(form.ratings),
+        sessions: Number(form.sessions)
+      });
+      setShowLocationModal(true);
+      setShowAddModal(false);
+    } else if (modalMode === 'edit') {
+      // Directly update charger without changing location
+      try {
+        const res = await fetch(`${API_URL}/${form.id}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${getToken()}`
+          },
+          body: JSON.stringify(form)
+        });
+        const data = await res.json();
+        if (res.ok) {
+          setChargingPoints(prev =>
+            prev.map(p => p.id === form.id ? data : p)
+          );
+          showToast('Charger updated successfully!', 'success');
+        }
+      } catch (error) {
+        showToast('Failed to update charger', 'error');
+      }
+      setShowAddModal(false);
+    }
   };
 
   const handleLocationConfirm = async (location) => {
+    // If adding, use tempChargerData (new charger)
+    // If editing, update the existing charger with new location
     const finalData = {
       ...tempChargerData,
       latitude: location.lat,
@@ -188,21 +214,41 @@ const EVChargingManagement = ({ onLogout }) => {
     };
 
     try {
-      const res = await fetch(API_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${getToken()}`
-        },
-        body: JSON.stringify(finalData)
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setChargingPoints(prev => [...prev, data]);
-        showToast('Charger added successfully!', 'success');
+      if (modalMode === 'add') {
+        // Add new charger
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${getToken()}`
+          },
+          body: JSON.stringify(finalData)
+        });
+        const data = await res.json();
+        if (res.ok) {
+          setChargingPoints(prev => [...prev, data]);
+          showToast('Charger added successfully!', 'success');
+        }
+      } else if (modalMode === 'edit') {
+        // Update existing charger with new location
+        const res = await fetch(`${API_URL}/${finalData.id}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${getToken()}`
+          },
+          body: JSON.stringify(finalData)
+        });
+        const data = await res.json();
+        if (res.ok) {
+          setChargingPoints(prev =>
+            prev.map(p => p.id === finalData.id ? data : p)
+          );
+          showToast('Charger location updated successfully!', 'success');
+        }
       }
     } catch (error) {
-      showToast('Failed to add charger', 'error');
+      showToast('Failed to save charger location', 'error');
     }
     setShowLocationModal(false);
     setTempChargerData(null);
@@ -281,10 +327,10 @@ const EVChargingManagement = ({ onLogout }) => {
         {/* Increased width and height */}
         <div className="bg-white p-6 rounded-lg w-3/4 h-4/5">
           <h3 className="text-xl font-bold mb-4">Select Charger Location</h3>
-          <p className="text-gray-600 mb-4">Click on the map to place the charger marker</p>
+          <p className=" text-gray-600 mb-4">Click on the map to place the charger marker</p>
 
           {/* Increased map container height */}
-          <div className="h-[calc(100%-8rem)] mb-4">
+          <div className="bg-red-600h-[calc(100%-8rem)] mb-4">
             <ChargerMap 
               onMapClick={handleMapClick} 
               marker={marker}
@@ -595,8 +641,45 @@ const EVChargingManagement = ({ onLogout }) => {
                 </select>
               </div>
               <div className="flex gap-2 mt-8 justify-center">
-                <button type="submit" className="bg-blue-600 text-white px-6 py-2 rounded-lg font-semibold hover:bg-blue-700 transition">{modalMode === 'add' ? 'Add' : 'Save'}</button>
-                <button type="button" onClick={closeModal} className="bg-gray-200 px-6 py-2 rounded-lg font-semibold hover:bg-gray-300 transition">Cancel</button>
+                {/* For Add mode: Next opens location modal */}
+                {modalMode === 'add' && (
+                  <button
+                    type="submit"
+                    className="bg-blue-600 text-white px-6 py-2 rounded-lg font-semibold hover:bg-blue-700 transition"
+                  >
+                    Next
+                  </button>
+                )}
+                {/* For Edit mode: Next saves without changing location */}
+                {modalMode === 'edit' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleFormSubmit}
+                      className="bg-blue-600 text-white px-6 py-2 rounded-lg font-semibold hover:bg-blue-700 transition"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTempChargerData(form); // Pass current form data
+                        setShowAddModal(false);
+                        setShowLocationModal(true); // Open location modal
+                      }}
+                      className="bg-yellow-500 text-white px-6 py-2 rounded-lg font-semibold hover:bg-yellow-600 transition"
+                    >
+                      Change Location
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  className="bg-gray-200 px-6 py-2 rounded-lg font-semibold hover:bg-gray-300 transition"
+                >
+                  Cancel
+                </button>
               </div>
             </form>
           </div>
@@ -610,7 +693,8 @@ const EVChargingManagement = ({ onLogout }) => {
               setTempChargerData(null);
             }}
           />
-        )}
+        )
+        }
       </div>
     </div>
   );

@@ -38,4 +38,9 @@ func SetupRoutes(r *gin.Engine) {
 			cps.DELETE("/:id", controller.DeleteCP)
 		}
 	}
+
+	// Routes publiques
+	r.GET("/api/chargers", controller.GetAllChargers)
 }
+
+// 	Example using net/http

@@ -1,60 +1,26 @@
-import React, { useMemo } from "react";
-import { MapContainer, TileLayer, Marker, Popup, useMapEvents } from "react-leaflet";
+// src/NewChargerMap.jsx (or whatever your original component was)
+import React, { useState } from "react";
+import MapProvider from "./MapProvider"; // your new reusable map component
 
-const MapClickHandler = ({ onClick }) => {
-  useMapEvents({
-    click: onClick,
-  });
-  return null;
-};
+const ChargerMap = () => {
+  const [selectedMarker, setSelectedMarker] = useState(null);
 
-const ChargerMap = ({ onMapClick, marker, chargers }) => {
-  const center = useMemo(() => [36.8065, 10.1815], []);
+  const handleMapClick = (e) => {
+    setSelectedMarker({ lat: e.latlng.lat, lng: e.latlng.lng });
+  };
 
   return (
-    <div className="border border-gray-200 rounded-lg overflow-hidden shadow-sm mx-2 my-2">
-      <MapContainer
-        key="map-container"
-        center={center}
-        zoom={13}
-        style={{ 
-          height: "40vh",      // Reduced to 40vh for better compatibility
-          width: "90%",        // Reduced width for better margins
-          maxHeight: "400px",  // Reduced maximum height
-          minHeight: "250px",  // Reduced minimum height
-          margin: "0.5rem auto" // Smaller margins
-        }}
-        updateWhenZooming={false}
-        updateWhenIdle={false}
-        preferCanvas={true}
-      >
-        <TileLayer 
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          keepBuffer={30}
-        />
-        
-        {marker && (
-          <Marker 
-            position={[marker.lat, marker.lng]}
-            key={`marker-${marker.lat}-${marker.lng}`}
-          >
-            <Popup>New Charger Location</Popup>
-          </Marker>
-        )}
 
-        {chargers?.map(charger => (
-          <Marker 
-            key={`charger-${charger.id}`}
-            position={[charger.latitude, charger.longitude]}
-          >
-            <Popup>{charger.name}</Popup>
-          </Marker>
-        ))}
 
-        {onMapClick && <MapClickHandler onClick={onMapClick} />}
-      </MapContainer>
+    <div className=" overflow-hidden shadow-sm mx-2 my-2">
+      <MapProvider
+        marker={selectedMarker}       // pass selected marker if any
+        onMapClick={handleMapClick}   // handle clicks on map
+        zoom={13}                     // optional, default 13
+        height="40vh"                 // optional, match previous style
+      />
     </div>
   );
 };
 
-export default React.memo(ChargerMap);
+export default ChargerMap;

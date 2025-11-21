@@ -572,131 +572,53 @@ const TransactionManagement = () => {
         </div>
 
         {/* Transactions Table */}
-        <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Transaction
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    User
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Charger & Location
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Energy & Cost
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Duration
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Status
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {filteredTransactions.map((transaction) => {
-                  const energyUsed = calculateEnergyUsed(transaction.startMeterValue, transaction.lastMeterValue);
-                  const estimatedCost = calculateCost(energyUsed);
-                  
-                  return (
-                    <tr key={transaction.id} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center">
-                          <div className="text-sm font-medium text-gray-900">#{transaction.id}</div>
-                        </div>
-                        <div className="text-sm text-gray-500">
-                          {formatDateTime(transaction.startTime)}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center">
-                          <div className="h-8 w-8 bg-blue-100 rounded-full flex items-center justify-center">
-                            <User className="h-4 w-4 text-blue-600" />
-                          </div>
-                          <div className="ml-3">
-                            <div className="text-sm font-medium text-gray-900">
-                              {getUserName(transaction.userId)}
-                            </div>
-                            <div className="text-sm text-gray-500">ID: {transaction.userId}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="text-sm font-medium text-gray-900">
-                          {getChargerName(transaction.chargerId)}
-                        </div>
-                        <div className="text-sm text-gray-500 flex items-center">
-                          <MapPin className="h-3 w-3 mr-1" />
-                          {getChargerLocation(transaction.chargerId)}
-                        </div>
-                        <div className="text-xs text-gray-400">
-                          Connector #{transaction.connectorId}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm font-medium text-gray-900">
-                          {energyUsed} kWh
-                        </div>
-                        <div className="text-sm text-green-600 font-medium">
-                          ${estimatedCost}
-                        </div>
-                        <div className="text-xs text-gray-500">
-                          {transaction.startMeterValue} → {transaction.lastMeterValue}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm text-gray-900 font-medium">
-                          {formatDuration(transaction.startTime, transaction.endTime)}
-                        </div>
-                        {transaction.endTime && (
-                          <div className="text-xs text-gray-500">
-                            Ended: {formatDateTime(transaction.endTime)}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={getStatusBadge(transaction.status)}>
-                          {transaction.status.toUpperCase()}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                        <div className="flex space-x-2">
-                          <button
-                            onClick={() => openModal('view', transaction)}
-                            className="text-blue-600 hover:text-blue-900 p-1 hover:bg-blue-50 rounded transition-colors"
-                            title="View Details"
-                          >
-                            <Eye className="h-4 w-4" />
-                          </button>
-                          <button
-                            onClick={() => openModal('edit', transaction)}
-                            className="text-green-600 hover:text-green-900 p-1 hover:bg-green-50 rounded transition-colors"
-                            title="Edit Transaction"
-                          >
-                            <Edit className="h-4 w-4" />
-                          </button>
-                          <button 
-                            className="text-red-600 hover:text-red-900 p-1 hover:bg-red-50 rounded transition-colors"
-                            title="Delete Transaction"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+      {/* Simplified Transactions Table */}
+<div className="bg-white rounded-lg shadow-sm border overflow-hidden">
+  <div className="overflow-x-auto">
+    <table className="min-w-full divide-y divide-gray-200">
+      <thead className="bg-gray-50">
+        <tr>
+          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Transaction</th>
+          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
+          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Charger</th>
+          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Energy & Cost</th>
+          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+        </tr>
+      </thead>
+      <tbody className="bg-white divide-y divide-gray-200">
+        {filteredTransactions.map(transaction => {
+          const energyUsed = calculateEnergyUsed(transaction.startMeterValue, transaction.lastMeterValue);
+          const estimatedCost = calculateCost(energyUsed);
+
+          return (
+            <tr key={transaction.id} className="hover:bg-gray-50 transition-colors">
+              <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">#{transaction.id}</td>
+              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{getUserName(transaction.userId)}</td>
+              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{getChargerName(transaction.chargerId)}</td>
+              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{energyUsed} kWh / ${estimatedCost}</td>
+              <td className="px-6 py-4 whitespace-nowrap">
+                <span className={getStatusBadge(transaction.status)}>{transaction.status.toUpperCase()}</span>
+              </td>
+              <td className="px-6 py-4 whitespace-nowrap text-sm font-medium flex space-x-2">
+                <button onClick={() => openModal('view', transaction)} className="text-blue-600 hover:text-blue-900">
+                  <Eye className="h-4 w-4" />
+                </button>
+                <button onClick={() => openModal('edit', transaction)} className="text-green-600 hover:text-green-900">
+                  <Edit className="h-4 w-4" />
+                </button>
+                <button className="text-red-600 hover:text-red-900">
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+</div>
+
 
         {/* No Results Message */}
         {filteredTransactions.length === 0 && (

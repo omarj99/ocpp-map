@@ -13,12 +13,12 @@ type CP struct {
 	ID        int64   `bun:",pk,autoincrement" json:"id"`
 	Name      string  `json:"name" binding:"required"`
 	Address   string  `json:"address" binding:"required"`
-	FeedBack  string  `json:"feedback" binding:"required"`
-	Ratings   int     `json:"ratings" binding:"required"`
+	FeedBack  string  `json:"feedback"`
+	Ratings   int     `json:"ratings"`
 	Status    string  `json:"status" binding:"required"`
 	Power     string  `json:"power" binding:"required"`
 	Connector string  `json:"connector" binding:"required"`
-	Sessions  int     `json:"sessions" binding:"required"`
+	Sessions  int     `json:"sessions" `
 	Enabled   bool    `json:"enabled"`
 	Latitude  float64 `json:"latitude"`  // Add this field
 	Longitude float64 `json:"longitude"` // Add this field

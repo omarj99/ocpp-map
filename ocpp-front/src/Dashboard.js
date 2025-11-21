@@ -60,6 +60,7 @@ const Dashboard = () => {
   // State management
   const [users, setUsers] = useState([]);
   const [chargePoints, setChargePoints] = useState([]);
+  const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [dashboardStats, setDashboardStats] = useState({
@@ -84,7 +85,9 @@ const Dashboard = () => {
 
   // API endpoints - assuming both services run on different ports
   const USERS_API_URL = 'http://localhost:8080/api/users';
-  const CPS_API_URL = 'http://localhost:8081/api/cps'; // Assuming CPS runs on port 8081
+  const CPS_API_URL = 'http://localhost:8081/api/cps';
+  const TRANSACTIONS_API_URL = 'http://localhost:8082/api/transactions'; // Transaction service port
+  const FEEDBACK_API_URL = 'http://localhost:8082/api/feedbacks'; // Feedback service port (may be same as transactions)
 
 
   // Feedback stats from API
@@ -112,14 +115,18 @@ const Dashboard = () => {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         };
-        // Fetch users, chargers, feedbacks in parallel
-        const [usersResponse, cpsResponse, feedbackResponse] = await Promise.all([
+        // Fetch users, chargers, transactions, feedbacks in parallel
+        const [usersResponse, cpsResponse, transactionsResponse, feedbackResponse] = await Promise.all([
           fetch(USERS_API_URL, { headers }),
           fetch(CPS_API_URL, { headers }).catch(err => {
             console.warn('CPS service unavailable:', err);
             return { ok: false, json: () => Promise.resolve([]) };
           }),
-          fetch('http://localhost:8082/api/feedbacks', { headers }).catch(err => {
+          fetch(TRANSACTIONS_API_URL, { headers }).catch(err => {
+            console.warn('Transactions service unavailable:', err);
+            return { ok: false, json: () => Promise.resolve([]) };
+          }),
+          fetch(FEEDBACK_API_URL, { headers }).catch(err => {
             console.warn('Feedback service unavailable:', err);
             return { ok: false, json: () => Promise.resolve([]) };
           })
@@ -136,6 +143,13 @@ const Dashboard = () => {
           setChargePoints(cpsList);
         }
 
+        let transactionsList = [];
+        if (transactionsResponse.ok) {
+          const transactionsData = await transactionsResponse.json();
+          transactionsList = Array.isArray(transactionsData) ? transactionsData : Array.isArray(transactionsData.transactions) ? transactionsData.transactions : [];
+          setTransactions(transactionsList);
+        }
+
         let feedbackList = [];
         if (feedbackResponse.ok) {
           const feedbackData = await feedbackResponse.json();
@@ -143,7 +157,7 @@ const Dashboard = () => {
         }
 
         calculateDashboardStats(userList);
-        calculateChargerStats(cpsList);
+        calculateChargerStats(cpsList, transactionsList);
         calculateFeedbackStats(feedbackList);
       } catch (err) {
         setError(err.message || 'Failed to load dashboard data');
@@ -173,13 +187,17 @@ const Dashboard = () => {
         'Content-Type': 'application/json'
       };
       
-      const [usersResponse, cpsResponse, feedbackResponse] = await Promise.all([
+      const [usersResponse, cpsResponse, transactionsResponse, feedbackResponse] = await Promise.all([
         fetch(USERS_API_URL, { headers }),
         fetch(CPS_API_URL, { headers }).catch(err => {
           console.warn('CPS service unavailable:', err);
           return { ok: false, json: () => Promise.resolve([]) };
         }),
-        fetch('http://localhost:8082/api/feedbacks', { headers }).catch(err => {
+        fetch(TRANSACTIONS_API_URL, { headers }).catch(err => {
+          console.warn('Transactions service unavailable:', err);
+          return { ok: false, json: () => Promise.resolve([]) };
+        }),
+        fetch(FEEDBACK_API_URL, { headers }).catch(err => {
           console.warn('Feedback service unavailable:', err);
           return { ok: false, json: () => Promise.resolve([]) };
         })
@@ -199,6 +217,14 @@ const Dashboard = () => {
         setChargePoints(cpsList);
       }
 
+      // Handle transactions data
+      let transactionsList = [];
+      if (transactionsResponse.ok) {
+        const transactionsData = await transactionsResponse.json();
+        transactionsList = Array.isArray(transactionsData) ? transactionsData : Array.isArray(transactionsData.transactions) ? transactionsData.transactions : [];
+        setTransactions(transactionsList);
+      }
+
       // Handle feedback data
       let feedbackList = [];
       if (feedbackResponse.ok) {
@@ -208,7 +234,7 @@ const Dashboard = () => {
 
       // Calculate statistics
       calculateDashboardStats(userList);
-      calculateChargerStats(cpsList);
+      calculateChargerStats(cpsList, transactionsList);
       calculateFeedbackStats(feedbackList);
       
     } catch (error) {
@@ -261,17 +287,18 @@ const Dashboard = () => {
     });
   };
 
-  // Calculate real charger statistics
-  const calculateChargerStats = (cpsList) => {
+  // Calculate real charger statistics with transactions data
+  const calculateChargerStats = (cpsList, transactionsList = []) => {
     // Map backend status values to frontend categories
     const statusMap = {
       'Available': 'Available',
       'Charging': 'Charging',
       'Finishing': 'Finishing',
+      'Reserved': 'Reserved',
+      'Maintenance': 'Maintenance',
       'active': 'Available',
       'charging': 'Charging',
       'finishing': 'Finishing',
-      // Add more mappings if backend uses other status names
     };
 
     const getStatus = cp => statusMap[cp.status] || cp.status;
@@ -290,20 +317,46 @@ const Dashboard = () => {
     }
 
     const totalChargers = cpsList.length;
-  const availableChargers = cpsList.filter(cp => getStatus(cp) === 'Available').length;
-  const chargingChargers = cpsList.filter(cp => getStatus(cp) === 'Charging').length;
-  const finishingChargers = cpsList.filter(cp => getStatus(cp) === 'Finishing').length;
+    const availableChargers = cpsList.filter(cp => getStatus(cp) === 'Available' && cp.enabled !== false).length;
+    const chargingChargers = cpsList.filter(cp => getStatus(cp) === 'Charging').length;
+    const finishingChargers = cpsList.filter(cp => getStatus(cp) === 'Finishing').length;
 
     // Calculate utilization rate based on charging chargers
     const utilizationRate = totalChargers > 0 ? Math.round((chargingChargers / totalChargers) * 100) : 0;
 
-    const totalSessions = cpsList.reduce((sum, cp) => 
-      sum + (cp.total_sessions || cp.session_count || 0), 0
+    // Calculate real statistics from transactions
+    const completedTransactions = transactionsList.filter(t => t.status === 'completed' || t.status === 'COMPLETED' || (t.endTime && t.startTime));
+    const activeTransactions = transactionsList.filter(t => t.status === 'active' || t.status === 'ACTIVE' || t.status === 'STARTED' || (!t.endTime && t.startTime));
+    
+    // Calculate total sessions from transactions or charger data
+    const totalSessions = completedTransactions.length || cpsList.reduce((sum, cp) => 
+      sum + (cp.sessions || cp.total_sessions || cp.session_count || 0), 0
     );
-    const totalEnergy = cpsList.reduce((sum, cp) => 
+
+    // Calculate total energy from transactions (meter value difference)
+    const totalEnergy = completedTransactions.reduce((sum, t) => {
+      const energy = (t.lastMeterValue || 0) - (t.startMeterValue || 0);
+      return sum + (energy > 0 ? energy : 0);
+    }, 0) || cpsList.reduce((sum, cp) => 
       sum + (cp.total_energy || cp.energy_delivered || 0), 0
     );
-    const averageSessionTime = Math.round(totalSessions > 0 ? (totalEnergy / totalSessions) * 2.5 : 0);
+
+    // Calculate average session time from transactions
+    let averageSessionTime = 0;
+    if (completedTransactions.length > 0) {
+      const totalMinutes = completedTransactions.reduce((sum, t) => {
+        if (t.startTime && t.endTime) {
+          const start = new Date(t.startTime);
+          const end = new Date(t.endTime);
+          return sum + ((end - start) / (1000 * 60)); // Convert to minutes
+        }
+        return sum;
+      }, 0);
+      averageSessionTime = Math.round(totalMinutes / completedTransactions.length);
+    } else if (totalSessions > 0 && totalEnergy > 0) {
+      // Fallback calculation
+      averageSessionTime = Math.round((totalEnergy / totalSessions) * 2.5);
+    }
 
     setChargerStats({
       totalChargers,
@@ -313,42 +366,83 @@ const Dashboard = () => {
       utilizationRate,
       averageSessionTime,
       totalSessions,
-      totalEnergy
+      totalEnergy: Math.round(totalEnergy * 100) / 100 // Round to 2 decimal places
     });
   };
 
-  // Generate chart data based on real data
+  // Generate chart data based on real user data
   const generateUserGrowthData = () => {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug'];
-    return months.map((month, index) => {
-      const baseUsers = Math.floor(dashboardStats.totalUsers * (0.4 + (index * 0.08)));
-      const newUsers = index === 7 ? dashboardStats.newUsersThisMonth : Math.floor(baseUsers * 0.1);
-      return {
-        month,
-        users: index === 7 ? dashboardStats.totalUsers : baseUsers,
-        newUsers
-      };
-    });
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const currentMonth = new Date().getMonth();
+    
+    // Group users by creation month
+    const usersByMonth = users.reduce((acc, user) => {
+      if (user.created_at) {
+        const createdDate = new Date(user.created_at);
+        const monthIndex = createdDate.getMonth();
+        const monthName = months[monthIndex];
+        if (!acc[monthName]) {
+          acc[monthName] = 0;
+        }
+        acc[monthName]++;
+      }
+      return acc;
+    }, {});
+
+    // Generate data for last 8 months
+    const last8Months = [];
+    let cumulativeUsers = 0;
+    for (let i = 7; i >= 0; i--) {
+      const monthIndex = (currentMonth - i + 12) % 12;
+      const monthName = months[monthIndex];
+      const newUsersThisMonth = usersByMonth[monthName] || 0;
+      cumulativeUsers += newUsersThisMonth;
+      last8Months.push({
+        month: monthName,
+        users: cumulativeUsers,
+        newUsers: newUsersThisMonth
+      });
+    }
+
+    return last8Months;
   };
 
   const generateChargerUtilizationData = () => {
     if (chargePoints.length === 0) {
-      // Mock data when CPS service is unavailable
-      return [
-        { station: 'Station A', utilization: 85, sessions: 145 },
-        { station: 'Station B', utilization: 72, sessions: 98 },
-        { station: 'Station C', utilization: 91, sessions: 167 },
-        { station: 'Station D', utilization: 64, sessions: 78 },
-        { station: 'Station E', utilization: 88, sessions: 134 },
-        { station: 'Station F', utilization: 69, sessions: 89 }
-      ];
+      return [];
     }
 
-    return chargePoints.slice(0, 6).map((cp, index) => ({
-      station: cp.name || cp.identifier || `Station ${String.fromCharCode(65 + index)}`,
-      utilization: Math.floor(Math.random() * 40 + 60), // Random utilization between 60-100%
-      sessions: cp.total_sessions || cp.session_count || Math.floor(Math.random() * 100 + 50)
-    }));
+    // Calculate real utilization and sessions from transactions
+    return chargePoints.slice(0, 6).map((cp) => {
+      // Get transactions for this charger
+      const chargerTransactions = transactions.filter(t => t.chargerId === cp.id);
+      const completedTransactions = chargerTransactions.filter(t => 
+        t.status === 'completed' || t.status === 'COMPLETED' || (t.endTime && t.startTime)
+      );
+      
+      // Calculate sessions from transactions or charger data
+      const sessions = completedTransactions.length || cp.sessions || cp.total_sessions || cp.session_count || 0;
+      
+      // Calculate utilization based on status
+      let utilization = 0;
+      if (cp.status === 'Charging') {
+        utilization = 100;
+      } else if (cp.status === 'Finishing') {
+        utilization = 75;
+      } else if (cp.status === 'Reserved') {
+        utilization = 50;
+      } else if (cp.status === 'Available') {
+        utilization = 0;
+      } else {
+        utilization = 0;
+      }
+
+      return {
+        station: cp.name || cp.identifier || `Charger ${cp.id}`,
+        utilization,
+        sessions
+      };
+    });
   };
 
   // User distribution data for pie chart based on real data
@@ -362,6 +456,43 @@ const Dashboard = () => {
     }
     return acc;
   }, []);
+
+  // Generate transaction time data for chart
+  const generateTransactionTimeData = () => {
+    if (transactions.length === 0) return [];
+
+    // Group transactions by date
+    const transactionsByDate = transactions.reduce((acc, t) => {
+      if (t.startTime || t.createdAt) {
+        const date = new Date(t.startTime || t.createdAt);
+        const dateKey = date.toISOString().split('T')[0];
+        if (!acc[dateKey]) {
+          acc[dateKey] = { completed: 0, active: 0 };
+        }
+        if (t.status === 'completed' || t.status === 'COMPLETED' || (t.endTime && t.startTime)) {
+          acc[dateKey].completed++;
+        } else if (t.status === 'active' || t.status === 'ACTIVE' || t.status === 'STARTED' || (!t.endTime && t.startTime)) {
+          acc[dateKey].active++;
+        }
+      }
+      return acc;
+    }, {});
+
+    // Get last 7 days
+    const last7Days = [];
+    for (let i = 6; i >= 0; i--) {
+      const date = new Date();
+      date.setDate(date.getDate() - i);
+      const dateKey = date.toISOString().split('T')[0];
+      const dayData = transactionsByDate[dateKey] || { completed: 0, active: 0 };
+      last7Days.push({
+        date: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        ...dayData
+      });
+    }
+
+    return last7Days;
+  };
 
   const formatPercentage = (value, total) => {
     return total > 0 ? ((value / total) * 100).toFixed(1) : 0;
@@ -383,30 +514,49 @@ const Dashboard = () => {
 
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50/30 to-indigo-50/20 p-6">
       <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="mb-8">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">Dashboard</h1>
+        {/* Enhanced Header */}
+        <div className="mb-8 bg-white rounded-2xl shadow-lg p-8 border border-gray-100">
+          <div className="flex items-start gap-4">
+            <div className="p-3 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl shadow-lg">
+              <BarChart3 className="w-8 h-8 text-white" />
+            </div>
+            <div className="flex-1">
+              <h1 className="text-4xl font-bold bg-gradient-to-r from-gray-900 via-blue-800 to-indigo-800 bg-clip-text text-transparent mb-2">
+                Dashboard Overview
+              </h1>
+              <p className="text-gray-600 text-lg">Real-time insights into your EV charging network</p>
+            </div>
           </div>
         </div>
 
-        {/* Add live status indicator */}
-        <div className="mb-6 flex items-center justify-between bg-green-50 p-3 rounded-lg border border-green-200">
-          <div className="flex items-center">
+        {/* Enhanced live status indicator */}
+        <div className="mb-6 flex items-center justify-between bg-gradient-to-r from-green-50 to-emerald-50 p-4 rounded-xl border border-green-200 shadow-sm">
+          <div className="flex items-center gap-3">
             <div className="relative">
               <div className="absolute top-0 left-0 w-3 h-3">
                 <span className="absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75 animate-ping"></span>
                 <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
               </div>
             </div>
-            <span className="ml-6 text-green-700">System Status: Operational</span>
+            <span className="text-green-700 font-semibold">System Status: Operational</span>
           </div>
-          <div className="flex items-center space-x-4 text-sm text-green-700">
-            <span>Active Chargers: {chargerStats.availableChargers}</span>
+          <div className="flex items-center space-x-4 text-sm text-green-700 font-medium">
+            <span className="flex items-center gap-1">
+              <Zap className="w-4 h-4" />
+              {chargerStats.availableChargers} Available Chargers
+            </span>
             <span>•</span>
-            <span>Online Users: {dashboardStats.activeUsers}</span>
+            <span className="flex items-center gap-1">
+              <Users className="w-4 h-4" />
+              {dashboardStats.activeUsers} Active Users
+            </span>
+            <span>•</span>
+            <span className="flex items-center gap-1">
+              <BatteryCharging className="w-4 h-4" />
+              {chargerStats.chargingChargers} Charging Now
+            </span>
           </div>
         </div>
 
@@ -604,33 +754,77 @@ const Dashboard = () => {
               <BarChart3 className="w-5 h-5 mr-2" />
               Station Performance Overview
             </h3>
-            <div className="h-[400px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart 
-                  data={chargerUtilizationData}
-                  margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="station" />
-                  <YAxis />
-                  <Tooltip />
-                  <Legend wrapperStyle={{ paddingTop: '20px' }} />
-                  <Bar 
-                    dataKey="utilization" 
-                    fill="#F59E0B" 
-                    name="Utilization %" 
-                    radius={[4, 4, 0, 0]}
-                  />
-                  <Bar 
-                    dataKey="sessions" 
-                    fill="#3B82F6" 
-                    name="Total Sessions"
-                    radius={[4, 4, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            {chargerUtilizationData.length === 0 ? (
+              <div className="h-[400px] flex items-center justify-center text-gray-500">
+                <div className="text-center">
+                  <BarChart3 className="w-12 h-12 mx-auto mb-2 text-gray-300" />
+                  <p>No charger data available</p>
+                </div>
+              </div>
+            ) : (
+              <div className="h-[400px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart 
+                    data={chargerUtilizationData}
+                    margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="station" />
+                    <YAxis />
+                    <Tooltip />
+                    <Legend wrapperStyle={{ paddingTop: '20px' }} />
+                    <Bar 
+                      dataKey="utilization" 
+                      fill="#F59E0B" 
+                      name="Utilization %" 
+                      radius={[4, 4, 0, 0]}
+                    />
+                    <Bar 
+                      dataKey="sessions" 
+                      fill="#3B82F6" 
+                      name="Total Sessions"
+                      radius={[4, 4, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </div>
+
+          {/* Transactions Over Time Chart */}
+          {transactions.length > 0 && (
+            <div className="bg-white p-6 rounded-lg shadow-lg">
+              <h3 className="text-lg font-semibold text-gray-900 mb-6 flex items-center">
+                <Activity className="w-5 h-5 mr-2" />
+                Transactions Over Time
+              </h3>
+              <div className="h-[400px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={generateTransactionTimeData()}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="date" />
+                    <YAxis />
+                    <Tooltip />
+                    <Legend />
+                    <Line 
+                      type="monotone" 
+                      dataKey="completed" 
+                      stroke="#10B981" 
+                      strokeWidth={2}
+                      name="Completed"
+                    />
+                    <Line 
+                      type="monotone" 
+                      dataKey="active" 
+                      stroke="#3B82F6" 
+                      strokeWidth={2}
+                      name="Active"
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Quick Actions */}
@@ -650,7 +844,7 @@ const Dashboard = () => {
               <div>
                 <h4 className="text-lg font-semibold text-gray-900">Charger Network</h4>
                 <p className="text-gray-600">Monitor and manage chargers</p>
-                <p className="text-sm text-green-600 mt-1">{chargerStats.activeChargers}/{chargerStats.totalChargers} online</p>
+                <p className="text-sm text-green-600 mt-1">{chargerStats.availableChargers}/{chargerStats.totalChargers} available</p>
               </div>
               <Battery className="w-8 h-8 text-green-600" />
             </div>
